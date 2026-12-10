@@ -1,15 +1,17 @@
 --[[
 	========================================================================
-	Delta Executor Command UI — Mobile Edition (Remade)
+	Delta Executor Command UI — Mobile Edition (Zero-Tofu Pure-Luau Icons)
 	========================================================================
+	- 100% Pure-Luau Geometric Vector Icons (ZERO missing Unicode/tofu boxes)
+	- Top-Tier Polished Animations:
+		* Smooth Quint/Back Intro Reveal on Execution
+		* Smooth Collapse <-> Expand Morph Transition
+		* Subtle Slide-In Tab Transitions + Gliding Underline
+		* Animated Bottom Rim Shimmer + Tactile Press/Focus Depth
 	- Draggable Expanded Window & Collapsed Horizontal Bar (Touch + Mouse)
-	- Black & White Glassmorphic Gradient with Bottom Underglow & Rim Light
-	- Tactile Press/Focus Depth Effects on Buttons & TextBoxes
-	- True Tabbed Navigation (Sidebar + Top Sub-Tabs):
-		1. Command Panel (Line-numbered editor, Copy/Clear, Execute, Infinite Yield)
-		2. Color Theme (Seamless 180-step Rainbow Ring Wheel, Droplet, Swatches, Apply)
-		3. Settings (UI Effects, Blur Effect, Topmost, Auto Execute, Notifications, Reset)
-	- Monochrome Pure-Luau Icons (Zero colored emojis, zero external assets)
+	- Tab 1: Command Panel (Infinite Yield: -fly, -speed, -noclip, -infjump, -jp, -fov, -gravity, -re)
+	- Tab 2: Color Theme (180-Step Smooth Rainbow Ring Wheel + Droplet + Swatches + Apply)
+	- Tab 3: Settings (UI Effects, Blur Effect, Topmost, Auto Execute, Notifications, Reset)
 ]]
 
 --// Services
@@ -76,8 +78,9 @@ local Theme = {
 
 --// Tween Presets
 local FAST_TWEEN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local BOUNCE_TWEEN = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local BOUNCE_TWEEN = TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local SMOOTH_TWEEN = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local MORPH_TWEEN = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local function tween(obj, info, props)
 	if not Config.UIEffects then
@@ -112,7 +115,7 @@ local function attachButtonEffects(btn, baseColor, strokeObj)
 	btn.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			if Config.UIEffects then
-				tween(scale, FAST_TWEEN, { Scale = 0.93 })
+				tween(scale, FAST_TWEEN, { Scale = 0.92 })
 				tween(flash, FAST_TWEEN, { BackgroundTransparency = 0.84 })
 				if strokeObj then
 					tween(strokeObj, FAST_TWEEN, { Transparency = 0.1 })
@@ -204,7 +207,7 @@ local function makeDraggable(dragHandle, targetFrame, syncFrame)
 	end)
 end
 
---// Monochrome Pure-Luau Vector Icon Builders
+--// Pure-Luau Vector Icon Builders (Zero Tofu Boxes)
 local function createDeltaLogo(parent, size)
 	local holder = Instance.new("Frame")
 	holder.Size = UDim2.fromOffset(size, size)
@@ -243,19 +246,116 @@ local function createDeltaLogo(parent, size)
 	return holder
 end
 
-local function createMonochromeGlyph(parent, kind, size, color)
+local function makeBar(parent, size, pos, rot, color, z)
+	local b = Instance.new("Frame")
+	b.Size = size
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = pos
+	b.Rotation = rot
+	b.BackgroundColor3 = color
+	b.BorderSizePixel = 0
+	b.ZIndex = z
+	b.Parent = parent
+	Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+	return b
+end
+
+local function createVectorIcon(parent, kind, size, color)
 	local f = Instance.new("Frame")
 	f.Size = UDim2.fromOffset(size, size)
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.5)
 	f.BackgroundTransparency = 1
-	f.ZIndex = parent.ZIndex + 1
+	f.ZIndex = parent.ZIndex + 2
 	f.Parent = parent
+	local z = f.ZIndex
 
-	if kind == "copy" then
+	if kind == "crown" then
+		makeBar(f, UDim2.fromScale(0.76, 0.16), UDim2.fromScale(0.5, 0.74), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.18, 0.44), UDim2.fromScale(0.22, 0.52), -14, color, z)
+		makeBar(f, UDim2.fromScale(0.18, 0.44), UDim2.fromScale(0.78, 0.52), 14, color, z)
+		makeBar(f, UDim2.fromScale(0.20, 0.54), UDim2.fromScale(0.50, 0.46), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.36, 0.56), 45, color, z)
+		makeBar(f, UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.64, 0.56), 45, color, z)
+	elseif kind == "gear" then
+		for _, deg in ipairs({ 0, 45, 90, 135 }) do
+			makeBar(f, UDim2.fromScale(0.88, 0.16), UDim2.fromScale(0.5, 0.5), deg, color, z)
+		end
+		local core = Instance.new("Frame", f)
+		core.Size = UDim2.fromScale(0.62, 0.62)
+		core.AnchorPoint = Vector2.new(0.5, 0.5)
+		core.Position = UDim2.fromScale(0.5, 0.5)
+		core.BackgroundColor3 = color
+		core.BorderSizePixel = 0
+		core.ZIndex = z + 1
+		Instance.new("UICorner", core).CornerRadius = UDim.new(1, 0)
+
+		local hole = Instance.new("Frame", f)
+		hole.Size = UDim2.fromScale(0.28, 0.28)
+		hole.AnchorPoint = Vector2.new(0.5, 0.5)
+		hole.Position = UDim2.fromScale(0.5, 0.5)
+		hole.BackgroundColor3 = Theme.Card
+		hole.BorderSizePixel = 0
+		hole.ZIndex = z + 2
+		Instance.new("UICorner", hole).CornerRadius = UDim.new(1, 0)
+	elseif kind == "min" then
+		makeBar(f, UDim2.fromScale(0.64, 0.14), UDim2.fromScale(0.5, 0.5), 0, color, z)
+	elseif kind == "close" then
+		makeBar(f, UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.5, 0.5), 45, color, z)
+		makeBar(f, UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.5, 0.5), -45, color, z)
+	elseif kind == "expand" then
+		makeBar(f, UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.37, 0.52), 40, color, z)
+		makeBar(f, UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.63, 0.52), -40, color, z)
+	elseif kind == "play" then
+		local clip = Instance.new("Frame", f)
+		clip.Size = UDim2.fromScale(0.55, 0.8)
+		clip.Position = UDim2.fromScale(0.28, 0.1)
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.ZIndex = z
+		local tri = Instance.new("Frame", clip)
+		tri.Size = UDim2.fromScale(1.15, 0.82)
+		tri.AnchorPoint = Vector2.new(0.5, 0.5)
+		tri.Position = UDim2.fromScale(0, 0.5)
+		tri.Rotation = 45
+		tri.BackgroundColor3 = color
+		tri.BorderSizePixel = 0
+		tri.ZIndex = z
+	elseif kind == "check" then
+		makeBar(f, UDim2.fromScale(0.36, 0.15), UDim2.fromScale(0.32, 0.58), 45, color, z)
+		makeBar(f, UDim2.fromScale(0.64, 0.15), UDim2.fromScale(0.58, 0.48), -45, color, z)
+	elseif kind == "reset" then
+		local ring = Instance.new("Frame", f)
+		ring.Size = UDim2.fromScale(0.72, 0.72)
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = UDim2.fromScale(0.5, 0.52)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = z
+		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+		local rs = Instance.new("UIStroke", ring)
+		rs.Color = color
+		rs.Thickness = 1.6
+		makeBar(f, UDim2.fromScale(0.28, 0.14), UDim2.fromScale(0.68, 0.22), 20, color, z + 1)
+		makeBar(f, UDim2.fromScale(0.14, 0.28), UDim2.fromScale(0.78, 0.30), 20, color, z + 1)
+	elseif kind == "infinity" then
+		for _, xPos in ipairs({ 0.33, 0.67 }) do
+			local loop = Instance.new("Frame", f)
+			loop.Size = UDim2.fromScale(0.42, 0.42)
+			loop.AnchorPoint = Vector2.new(0.5, 0.5)
+			loop.Position = UDim2.fromScale(xPos, 0.5)
+			loop.BackgroundTransparency = 1
+			loop.ZIndex = z
+			Instance.new("UICorner", loop).CornerRadius = UDim.new(1, 0)
+			local ls = Instance.new("UIStroke", loop)
+			ls.Color = color
+			ls.Thickness = 1.6
+		end
+	elseif kind == "copy" then
 		local back = Instance.new("Frame", f)
 		back.Size = UDim2.fromScale(0.62, 0.72)
 		back.Position = UDim2.fromScale(0.1, 0.08)
 		back.BackgroundTransparency = 1
-		back.ZIndex = f.ZIndex
+		back.ZIndex = z
 		Instance.new("UICorner", back).CornerRadius = UDim.new(0, 2)
 		local bs = Instance.new("UIStroke", back)
 		bs.Color = color
@@ -265,33 +365,19 @@ local function createMonochromeGlyph(parent, kind, size, color)
 		front.Size = UDim2.fromScale(0.62, 0.72)
 		front.Position = UDim2.fromScale(0.28, 0.24)
 		front.BackgroundColor3 = Theme.Card
-		front.ZIndex = f.ZIndex + 1
+		front.ZIndex = z + 1
 		Instance.new("UICorner", front).CornerRadius = UDim.new(0, 2)
 		local fs = Instance.new("UIStroke", front)
 		fs.Color = color
 		fs.Thickness = 1.4
 	elseif kind == "trash" then
-		local lid = Instance.new("Frame", f)
-		lid.Size = UDim2.fromScale(0.76, 0.14)
-		lid.Position = UDim2.fromScale(0.12, 0.18)
-		lid.BackgroundColor3 = color
-		lid.BorderSizePixel = 0
-		lid.ZIndex = f.ZIndex
-		Instance.new("UICorner", lid).CornerRadius = UDim.new(1, 0)
-
-		local handle = Instance.new("Frame", f)
-		handle.Size = UDim2.fromScale(0.32, 0.1)
-		handle.Position = UDim2.fromScale(0.34, 0.08)
-		handle.BackgroundColor3 = color
-		handle.BorderSizePixel = 0
-		handle.ZIndex = f.ZIndex
-		Instance.new("UICorner", handle).CornerRadius = UDim.new(1, 0)
-
+		makeBar(f, UDim2.fromScale(0.76, 0.14), UDim2.fromScale(0.5, 0.25), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.32, 0.10), UDim2.fromScale(0.5, 0.13), 0, color, z)
 		local bin = Instance.new("Frame", f)
 		bin.Size = UDim2.fromScale(0.56, 0.54)
 		bin.Position = UDim2.fromScale(0.22, 0.36)
 		bin.BackgroundTransparency = 1
-		bin.ZIndex = f.ZIndex
+		bin.ZIndex = z
 		Instance.new("UICorner", bin).CornerRadius = UDim.new(0, 2)
 		local bs = Instance.new("UIStroke", bin)
 		bs.Color = color
@@ -303,7 +389,7 @@ local function createMonochromeGlyph(parent, kind, size, color)
 		base.Position = UDim2.fromScale(0.17, 0.28)
 		base.BackgroundColor3 = color
 		base.BorderSizePixel = 0
-		base.ZIndex = f.ZIndex
+		base.ZIndex = z
 		Instance.new("UICorner", base).CornerRadius = UDim.new(1, 0)
 
 		local tip = Instance.new("Frame", f)
@@ -313,55 +399,80 @@ local function createMonochromeGlyph(parent, kind, size, color)
 		tip.Rotation = 45
 		tip.BackgroundColor3 = color
 		tip.BorderSizePixel = 0
-		tip.ZIndex = f.ZIndex
+		tip.ZIndex = z
 
 		local shine = Instance.new("Frame", f)
 		shine.Size = UDim2.fromScale(0.2, 0.2)
 		shine.Position = UDim2.fromScale(0.3, 0.56)
 		shine.BackgroundColor3 = Theme.Panel
 		shine.BorderSizePixel = 0
-		shine.ZIndex = f.ZIndex + 1
+		shine.ZIndex = z + 1
 		Instance.new("UICorner", shine).CornerRadius = UDim.new(1, 0)
 	elseif kind == "palette" then
 		local ring = Instance.new("Frame", f)
 		ring.Size = UDim2.fromScale(0.84, 0.84)
 		ring.Position = UDim2.fromScale(0.08, 0.08)
 		ring.BackgroundTransparency = 1
-		ring.ZIndex = f.ZIndex
+		ring.ZIndex = z
 		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
 		local rs = Instance.new("UIStroke", ring)
 		rs.Color = color
 		rs.Thickness = 1.5
-
 		for _, pt in ipairs({ {0.26, 0.28}, {0.56, 0.26}, {0.28, 0.58}, {0.58, 0.56} }) do
 			local dot = Instance.new("Frame", f)
 			dot.Size = UDim2.fromScale(0.18, 0.18)
 			dot.Position = UDim2.fromScale(pt[1], pt[2])
 			dot.BackgroundColor3 = color
 			dot.BorderSizePixel = 0
-			dot.ZIndex = f.ZIndex + 1
+			dot.ZIndex = z + 1
 			Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
 		end
-	elseif kind == "gear" then
-		local outer = Instance.new("Frame", f)
-		outer.Size = UDim2.fromScale(0.76, 0.76)
-		outer.Position = UDim2.fromScale(0.12, 0.12)
-		outer.BackgroundTransparency = 1
-		outer.ZIndex = f.ZIndex
-		Instance.new("UICorner", outer).CornerRadius = UDim.new(1, 0)
-		local os = Instance.new("UIStroke", outer)
-		os.Color = color
-		os.Thickness = 2
-
-		local inner = Instance.new("Frame", f)
-		inner.Size = UDim2.fromScale(0.32, 0.32)
-		inner.Position = UDim2.fromScale(0.34, 0.34)
-		inner.BackgroundTransparency = 1
-		inner.ZIndex = f.ZIndex + 1
-		Instance.new("UICorner", inner).CornerRadius = UDim.new(1, 0)
-		local is = Instance.new("UIStroke", inner)
-		is.Color = color
-		is.Thickness = 1.4
+	elseif kind == "effects" then
+		local ring = Instance.new("Frame", f)
+		ring.Size = UDim2.fromScale(0.72, 0.72)
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = UDim2.fromScale(0.5, 0.5)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = z
+		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+		local rs = Instance.new("UIStroke", ring)
+		rs.Color = color
+		rs.Thickness = 1.6
+		makeBar(f, UDim2.fromScale(0.26, 0.26), UDim2.fromScale(0.5, 0.5), 45, color, z)
+	elseif kind == "blur" then
+		local c1 = Instance.new("Frame", f)
+		c1.Size = UDim2.fromScale(0.76, 0.76)
+		c1.AnchorPoint = Vector2.new(0.5, 0.5)
+		c1.Position = UDim2.fromScale(0.5, 0.5)
+		c1.BackgroundTransparency = 1
+		c1.ZIndex = z
+		Instance.new("UICorner", c1).CornerRadius = UDim.new(1, 0)
+		local cs = Instance.new("UIStroke", c1)
+		cs.Color = color
+		cs.Thickness = 1.6
+		local half = Instance.new("Frame", f)
+		half.Size = UDim2.fromScale(0.36, 0.68)
+		half.Position = UDim2.fromScale(0.5, 0.16)
+		half.BackgroundColor3 = color
+		half.BorderSizePixel = 0
+		half.ZIndex = z
+		Instance.new("UICorner", half).CornerRadius = UDim.new(1, 0)
+	elseif kind == "pin" then
+		makeBar(f, UDim2.fromScale(0.52, 0.16), UDim2.fromScale(0.5, 0.24), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.36, 0.34), UDim2.fromScale(0.5, 0.44), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.60), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.14, 0.30), UDim2.fromScale(0.5, 0.78), 0, color, z)
+	elseif kind == "bell" then
+		local dome = Instance.new("Frame", f)
+		dome.Size = UDim2.fromScale(0.56, 0.54)
+		dome.AnchorPoint = Vector2.new(0.5, 0.5)
+		dome.Position = UDim2.fromScale(0.5, 0.44)
+		dome.BackgroundColor3 = color
+		dome.BorderSizePixel = 0
+		dome.ZIndex = z
+		Instance.new("UICorner", dome).CornerRadius = UDim.new(1, 0)
+		makeBar(f, UDim2.fromScale(0.76, 0.14), UDim2.fromScale(0.5, 0.68), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.22, 0.16), UDim2.fromScale(0.5, 0.84), 0, color, z)
 	end
 
 	return f
@@ -381,16 +492,13 @@ BlurObj.Size = 0
 BlurObj.Enabled = false
 BlurObj.Parent = Lighting
 
---// Helper: Circular Header Icon Button
-local function makeCircleIconBtn(parent, text, pos)
+--// Helper: Circular Header Icon Button (using pure vector icon)
+local function makeCircleIconBtn(parent, iconKind, pos)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.fromOffset(28, 28)
 	btn.Position = pos
 	btn.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-	btn.Text = text
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 13
-	btn.TextColor3 = Theme.Text
+	btn.Text = ""
 	btn.AutoButtonColor = false
 	btn.ZIndex = parent.ZIndex + 2
 	btn.Parent = parent
@@ -401,6 +509,7 @@ local function makeCircleIconBtn(parent, text, pos)
 	stroke.Thickness = 1
 	stroke.Transparency = 0.65
 
+	createVectorIcon(btn, iconKind, 15, Theme.Text)
 	attachButtonEffects(btn, Color3.fromRGB(20, 20, 25), stroke)
 	return btn, stroke
 end
@@ -459,6 +568,7 @@ MainFrame.BorderSizePixel = 0
 MainFrame.Parent = ScreenGui
 
 local MainScale = Instance.new("UIScale", MainFrame)
+MainScale.Scale = 0.85
 
 local Shadow = Instance.new("ImageLabel")
 Shadow.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -592,22 +702,25 @@ cSub.TextColor3 = Theme.SubText
 cSub.ZIndex = 3
 cSub.Parent = CollapsedBar
 
-local cExpandBtn = makeCircleIconBtn(CollapsedBar, "⌄", UDim2.new(1, -172, 0.5, -14))
-local cCrownBtn = makeCircleIconBtn(CollapsedBar, "♛", UDim2.new(1, -138, 0.5, -14))
-local cGearBtn = makeCircleIconBtn(CollapsedBar, "⚙︎", UDim2.new(1, -104, 0.5, -14))
-local cMinBtn = makeCircleIconBtn(CollapsedBar, "—", UDim2.new(1, -70, 0.5, -14))
-local cCloseBtn = makeCircleIconBtn(CollapsedBar, "✕", UDim2.new(1, -36, 0.5, -14))
+local cExpandBtn = makeCircleIconBtn(CollapsedBar, "expand", UDim2.new(1, -172, 0.5, -14))
+local cCrownBtn = makeCircleIconBtn(CollapsedBar, "crown", UDim2.new(1, -138, 0.5, -14))
+local cGearBtn = makeCircleIconBtn(CollapsedBar, "gear", UDim2.new(1, -104, 0.5, -14))
+local cMinBtn = makeCircleIconBtn(CollapsedBar, "min", UDim2.new(1, -70, 0.5, -14))
+local cCloseBtn = makeCircleIconBtn(CollapsedBar, "close", UDim2.new(1, -36, 0.5, -14))
 
 makeDraggable(CollapsedBar, CollapsedBar, MainFrame)
 
 --// Responsive Mobile Viewport Scaling
+local TargetScale = 1
 local function updateScale()
 	if not Camera then return end
 	local vp = Camera.ViewportSize
 	local scaleX = (vp.X - 24) / 540
 	local scaleY = (vp.Y - 24) / 316
-	local s = math.clamp(math.min(scaleX, scaleY, 1), 0.52, 1)
-	MainScale.Scale = s
+	TargetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.52, 1)
+	if MainFrame.Visible then
+		tween(MainScale, SMOOTH_TWEEN, { Scale = TargetScale })
+	end
 	CollapsedScale.Scale = math.clamp(scaleX, 0.52, 1)
 end
 updateScale()
@@ -649,10 +762,10 @@ hSub.TextColor3 = Theme.SubText
 hSub.ZIndex = 3
 hSub.Parent = Header
 
-local hCrownBtn = makeCircleIconBtn(Header, "♛", UDim2.new(1, -138, 0.5, -14))
-local hGearBtn = makeCircleIconBtn(Header, "⚙︎", UDim2.new(1, -104, 0.5, -14))
-local hMinBtn = makeCircleIconBtn(Header, "—", UDim2.new(1, -70, 0.5, -14))
-local hCloseBtn = makeCircleIconBtn(Header, "✕", UDim2.new(1, -36, 0.5, -14))
+local hCrownBtn = makeCircleIconBtn(Header, "crown", UDim2.new(1, -138, 0.5, -14))
+local hGearBtn = makeCircleIconBtn(Header, "gear", UDim2.new(1, -104, 0.5, -14))
+local hMinBtn = makeCircleIconBtn(Header, "min", UDim2.new(1, -70, 0.5, -14))
+local hCloseBtn = makeCircleIconBtn(Header, "close", UDim2.new(1, -36, 0.5, -14))
 
 local HeaderDivider = Instance.new("Frame")
 HeaderDivider.Size = UDim2.new(1, -24, 0, 1)
@@ -705,8 +818,8 @@ local function makeSideBtn(glyphKind, glyphText, label, yPos)
 	Instance.new("UICorner", activeBar).CornerRadius = UDim.new(1, 0)
 
 	if glyphKind then
-		local g = createMonochromeGlyph(btn, glyphKind, 16, Theme.Text)
-		g.Position = UDim2.new(0, 10, 0.5, -8)
+		local g = createVectorIcon(btn, glyphKind, 15, Theme.Text)
+		g.Position = UDim2.new(0, 18, 0.5, 0)
 	else
 		local ico = Instance.new("TextLabel")
 		ico.Size = UDim2.fromOffset(20, 20)
@@ -775,7 +888,7 @@ VerText.TextColor3 = Theme.SubText
 VerText.ZIndex = 5
 VerText.Parent = VerCard
 
---// Right Content Area (Top Sub-Tab Strip + Individual Tab Pages)
+--// Right Content Area
 local ContentArea = Instance.new("Frame")
 ContentArea.Size = UDim2.new(1, -152, 1, -66)
 ContentArea.Position = UDim2.fromOffset(142, 60)
@@ -799,8 +912,8 @@ local function makeTopTab(glyphKind, glyphText, label, xScale, widthScale)
 	btn.Parent = TopSubBar
 
 	if glyphKind then
-		local g = createMonochromeGlyph(btn, glyphKind, 13, Theme.Text)
-		g.Position = UDim2.new(0, 8, 0.5, -6)
+		local g = createVectorIcon(btn, glyphKind, 13, Theme.Text)
+		g.Position = UDim2.new(0, 14, 0.5, 0)
 	else
 		local ico = Instance.new("TextLabel")
 		ico.Size = UDim2.fromOffset(16, 16)
@@ -840,11 +953,11 @@ TopTabUnderline.BorderSizePixel = 0
 TopTabUnderline.ZIndex = 5
 TopTabUnderline.Parent = TopSubBar
 
---// Separate Tab Pages Container
 local Pages = Instance.new("Frame")
 Pages.Size = UDim2.new(1, 0, 1, -34)
 Pages.Position = UDim2.fromOffset(0, 34)
 Pages.BackgroundTransparency = 1
+Pages.ClipsDescendants = true
 Pages.ZIndex = 3
 Pages.Parent = ContentArea
 
@@ -890,7 +1003,9 @@ ToastStroke.Transparency = 0.45
 local function notify(msg)
 	if not Config.Notifications then return end
 	Toast.Text = "  " .. msg .. "  "
+	Toast.Position = UDim2.new(0.5, 0, 0, -10)
 	Toast.Visible = true
+	tween(Toast, BOUNCE_TWEEN, { Position = UDim2.new(0.5, 0, 0, 2) })
 	task.delay(2.2, function()
 		if Toast.Text == "  " .. msg .. "  " then
 			Toast.Visible = false
@@ -978,7 +1093,7 @@ Instance.new("UICorner", CopyBtn).CornerRadius = UDim.new(0, 7)
 local CopyStroke = Instance.new("UIStroke", CopyBtn)
 CopyStroke.Color = Theme.Accent
 CopyStroke.Transparency = 0.72
-createMonochromeGlyph(CopyBtn, "copy", 15, Theme.Text).Position = UDim2.fromOffset(5, 5)
+createVectorIcon(CopyBtn, "copy", 14, Theme.Text)
 attachButtonEffects(CopyBtn, Theme.Card, CopyStroke)
 
 local ClearBtn = Instance.new("TextButton")
@@ -993,7 +1108,7 @@ Instance.new("UICorner", ClearBtn).CornerRadius = UDim.new(0, 7)
 local ClearStroke = Instance.new("UIStroke", ClearBtn)
 ClearStroke.Color = Theme.Accent
 ClearStroke.Transparency = 0.72
-createMonochromeGlyph(ClearBtn, "trash", 15, Theme.Text).Position = UDim2.fromOffset(5, 5)
+createVectorIcon(ClearBtn, "trash", 14, Theme.Text)
 attachButtonEffects(ClearBtn, Theme.Card, ClearStroke)
 
 CopyBtn.MouseButton1Click:Connect(function()
@@ -1026,10 +1141,7 @@ ExecBtn.Size = UDim2.new(0.45, 0, 1, -6)
 ExecBtn.Position = UDim2.fromOffset(4, 3)
 ExecBtn.BackgroundColor3 = Theme.Card
 ExecBtn.BackgroundTransparency = 0.25
-ExecBtn.Text = "▶   Execute"
-ExecBtn.Font = Enum.Font.GothamBold
-ExecBtn.TextSize = 12
-ExecBtn.TextColor3 = Theme.Text
+ExecBtn.Text = ""
 ExecBtn.AutoButtonColor = false
 ExecBtn.ZIndex = 4
 ExecBtn.Parent = ActionBar
@@ -1037,6 +1149,20 @@ Instance.new("UICorner", ExecBtn).CornerRadius = UDim.new(0, 8)
 local ExecStroke = Instance.new("UIStroke", ExecBtn)
 ExecStroke.Color = Theme.Accent
 ExecStroke.Transparency = 0.85
+
+local execPlayIco = createVectorIcon(ExecBtn, "play", 13, Theme.Text)
+execPlayIco.Position = UDim2.new(0.24, 0, 0.5, 0)
+local ExecLbl = Instance.new("TextLabel")
+ExecLbl.Size = UDim2.fromScale(0.6, 1)
+ExecLbl.Position = UDim2.fromScale(0.35, 0)
+ExecLbl.BackgroundTransparency = 1
+ExecLbl.Text = "Execute"
+ExecLbl.Font = Enum.Font.GothamBold
+ExecLbl.TextSize = 12
+ExecLbl.TextXAlignment = Enum.TextXAlignment.Left
+ExecLbl.TextColor3 = Theme.Text
+ExecLbl.ZIndex = 5
+ExecLbl.Parent = ExecBtn
 attachButtonEffects(ExecBtn, Theme.Card, ExecStroke)
 
 local ActionSep = Instance.new("Frame")
@@ -1048,11 +1174,14 @@ ActionSep.BorderSizePixel = 0
 ActionSep.ZIndex = 4
 ActionSep.Parent = ActionBar
 
+local iyInfIco = createVectorIcon(ActionBar, "infinity", 16, Theme.Text)
+iyInfIco.Position = UDim2.new(0.535, 0, 0.5, 0)
+
 local IYLabel = Instance.new("TextLabel")
-IYLabel.Size = UDim2.new(0.36, 0, 1, 0)
-IYLabel.Position = UDim2.new(0.51, 0, 0, 0)
+IYLabel.Size = UDim2.new(0.28, 0, 1, 0)
+IYLabel.Position = UDim2.new(0.575, 0, 0, 0)
 IYLabel.BackgroundTransparency = 1
-IYLabel.Text = "∞  Infinite Yield"
+IYLabel.Text = "Infinite Yield"
 IYLabel.Font = Enum.Font.GothamSemibold
 IYLabel.TextSize = 11
 IYLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -1270,7 +1399,6 @@ WheelFrame.BackgroundTransparency = 1
 WheelFrame.ZIndex = 4
 WheelFrame.Parent = WheelPanel
 
--- 180 overlapping rounded capsules = silky smooth circular rainbow gradient ring
 for i = 0, 179 do
 	local deg = i * 2
 	local rad = math.rad(deg)
@@ -1288,7 +1416,6 @@ for i = 0, 179 do
 	Instance.new("UICorner", seg).CornerRadius = UDim.new(1, 0)
 end
 
--- Crisp Outer & Inner Ring Borders
 local OuterRingOutline = Instance.new("Frame")
 OuterRingOutline.Size = UDim2.fromOffset((RingMidRadius + RingThickness * 0.5) * 2, (RingMidRadius + RingThickness * 0.5) * 2)
 OuterRingOutline.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1316,9 +1443,7 @@ HoleStroke.Color = Theme.Accent
 HoleStroke.Transparency = 0.72
 HoleStroke.Thickness = 1
 
-local dropletHolder = createMonochromeGlyph(InnerHole, "droplet", 28, Theme.PendingAccent)
-dropletHolder.AnchorPoint = Vector2.new(0.5, 0.5)
-dropletHolder.Position = UDim2.fromScale(0.5, 0.5)
+local dropletHolder = createVectorIcon(InnerHole, "droplet", 28, Theme.PendingAccent)
 
 local RingKnob = Instance.new("Frame")
 RingKnob.Size = UDim2.fromOffset(18, 18)
@@ -1333,7 +1458,6 @@ local RingKnobStroke = Instance.new("UIStroke", RingKnob)
 RingKnobStroke.Color = Color3.new(1, 1, 1)
 RingKnobStroke.Thickness = 2
 
--- Right Side of Theme Tab: Selected Preview + Hex + Swatches + Apply Button
 local ThemeRight = Instance.new("Frame")
 ThemeRight.Size = UDim2.new(1, -184, 1, -24)
 ThemeRight.Position = UDim2.fromOffset(168, 12)
@@ -1368,7 +1492,7 @@ local HexReadout = Instance.new("TextLabel")
 HexReadout.Size = UDim2.new(1, 0, 0, 16)
 HexReadout.Position = UDim2.fromOffset(0, 62)
 HexReadout.BackgroundTransparency = 1
-HexReadout.Text = "#FFFFFF  •  255, 255, 255"
+HexReadout.Text = "#FFFFFF  -  255, 255, 255"
 HexReadout.Font = Enum.Font.GothamMedium
 HexReadout.TextSize = 10
 HexReadout.TextXAlignment = Enum.TextXAlignment.Left
@@ -1403,7 +1527,7 @@ local function selectPendingColor(c, activeIdx)
 	local r = math.round(c.R * 255)
 	local g = math.round(c.G * 255)
 	local b = math.round(c.B * 255)
-	HexReadout.Text = string.format("#%02X%02X%02X  •  %d, %d, %d", r, g, b, r, g, b)
+	HexReadout.Text = string.format("#%02X%02X%02X  -  %d, %d, %d", r, g, b, r, g, b)
 
 	for _, child in ipairs(dropletHolder:GetChildren()) do
 		if child:IsA("Frame") and child.Name == "TintPart" then
@@ -1438,10 +1562,7 @@ local ApplyThemeBtn = Instance.new("TextButton")
 ApplyThemeBtn.Size = UDim2.new(1, 0, 0, 34)
 ApplyThemeBtn.Position = UDim2.new(0, 0, 1, -34)
 ApplyThemeBtn.BackgroundColor3 = Theme.Card
-ApplyThemeBtn.Text = "✓   Apply Theme"
-ApplyThemeBtn.Font = Enum.Font.GothamBold
-ApplyThemeBtn.TextSize = 12
-ApplyThemeBtn.TextColor3 = Theme.Text
+ApplyThemeBtn.Text = ""
 ApplyThemeBtn.AutoButtonColor = false
 ApplyThemeBtn.ZIndex = 5
 ApplyThemeBtn.Parent = ThemeRight
@@ -1449,6 +1570,20 @@ Instance.new("UICorner", ApplyThemeBtn).CornerRadius = UDim.new(0, 9)
 local ApplyStroke = Instance.new("UIStroke", ApplyThemeBtn)
 ApplyStroke.Color = Theme.Accent
 ApplyStroke.Transparency = 0.55
+
+local applyCheck = createVectorIcon(ApplyThemeBtn, "check", 14, Theme.Text)
+applyCheck.Position = UDim2.new(0.28, 0, 0.5, 0)
+local ApplyLbl = Instance.new("TextLabel")
+ApplyLbl.Size = UDim2.fromScale(0.6, 1)
+ApplyLbl.Position = UDim2.fromScale(0.37, 0)
+ApplyLbl.BackgroundTransparency = 1
+ApplyLbl.Text = "Apply Theme"
+ApplyLbl.Font = Enum.Font.GothamBold
+ApplyLbl.TextSize = 12
+ApplyLbl.TextXAlignment = Enum.TextXAlignment.Left
+ApplyLbl.TextColor3 = Theme.Text
+ApplyLbl.ZIndex = 6
+ApplyLbl.Parent = ApplyThemeBtn
 attachButtonEffects(ApplyThemeBtn, Theme.Card, ApplyStroke)
 
 local draggingWheel = false
@@ -1532,23 +1667,15 @@ local SLayout = Instance.new("UIListLayout", SettingsList)
 SLayout.Padding = UDim.new(0, 4)
 
 local settingToggles = {}
-local function addSettingRow(icon, title, sub, defaultVal, callback)
+local function addSettingRow(iconKind, title, sub, defaultVal, callback)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, 34)
 	row.BackgroundTransparency = 1
 	row.ZIndex = 4
 	row.Parent = SettingsList
 
-	local ico = Instance.new("TextLabel")
-	ico.Size = UDim2.fromOffset(22, 22)
-	ico.Position = UDim2.new(0, 4, 0.5, -11)
-	ico.BackgroundTransparency = 1
-	ico.Text = icon
-	ico.Font = Enum.Font.GothamBold
-	ico.TextSize = 13
-	ico.TextColor3 = Theme.Text
-	ico.ZIndex = 5
-	ico.Parent = row
+	local ico = createVectorIcon(row, iconKind, 15, Theme.Text)
+	ico.Position = UDim2.new(0, 14, 0.5, 0)
 
 	local tLbl = Instance.new("TextLabel")
 	tLbl.Size = UDim2.new(1, -80, 0, 15)
@@ -1578,22 +1705,22 @@ local function addSettingRow(icon, title, sub, defaultVal, callback)
 	table.insert(settingToggles, { Tog = tog, Default = defaultVal, Callback = callback })
 end
 
-addSettingRow("◎", "UI Effects", "Enable animations", Config.UIEffects, function(v)
+addSettingRow("effects", "UI Effects", "Enable animations", Config.UIEffects, function(v)
 	Config.UIEffects = v
 end)
-addSettingRow("◐", "Blur Effect", "Enable background blur", Config.BlurEffect, function(v)
+addSettingRow("blur", "Blur Effect", "Enable background blur", Config.BlurEffect, function(v)
 	Config.BlurEffect = v
 	BlurObj.Enabled = v and MainFrame.Visible
 	BlurObj.Size = v and 10 or 0
 end)
-addSettingRow("◈", "Topmost", "Keep on top", Config.Topmost, function(v)
+addSettingRow("pin", "Topmost", "Keep on top", Config.Topmost, function(v)
 	Config.Topmost = v
 	ScreenGui.DisplayOrder = v and 999 or 1
 end)
-addSettingRow("▣", "Auto Execute", "Execute on focus lost", Config.AutoExecute, function(v)
+addSettingRow("copy", "Auto Execute", "Execute on focus lost", Config.AutoExecute, function(v)
 	Config.AutoExecute = v
 end)
-addSettingRow("◉", "Notifications", "Show notifications", Config.Notifications, function(v)
+addSettingRow("bell", "Notifications", "Show notifications", Config.Notifications, function(v)
 	Config.Notifications = v
 end)
 
@@ -1601,10 +1728,7 @@ local ResetBtn = Instance.new("TextButton")
 ResetBtn.Size = UDim2.new(1, 0, 0, 36)
 ResetBtn.Position = UDim2.new(0, 0, 1, -36)
 ResetBtn.BackgroundColor3 = Theme.Card
-ResetBtn.Text = "↻   Reset Settings"
-ResetBtn.Font = Enum.Font.GothamBold
-ResetBtn.TextSize = 12
-ResetBtn.TextColor3 = Theme.Text
+ResetBtn.Text = ""
 ResetBtn.AutoButtonColor = false
 ResetBtn.ZIndex = 4
 ResetBtn.Parent = PageSettings
@@ -1612,6 +1736,20 @@ Instance.new("UICorner", ResetBtn).CornerRadius = UDim.new(0, 10)
 local ResetStroke = Instance.new("UIStroke", ResetBtn)
 ResetStroke.Color = Theme.Accent
 ResetStroke.Transparency = 0.68
+
+local resetIco = createVectorIcon(ResetBtn, "reset", 14, Theme.Text)
+resetIco.Position = UDim2.new(0.35, 0, 0.5, 0)
+local ResetLbl = Instance.new("TextLabel")
+ResetLbl.Size = UDim2.fromScale(0.5, 1)
+ResetLbl.Position = UDim2.fromScale(0.41, 0)
+ResetLbl.BackgroundTransparency = 1
+ResetLbl.Text = "Reset Settings"
+ResetLbl.Font = Enum.Font.GothamBold
+ResetLbl.TextSize = 12
+ResetLbl.TextXAlignment = Enum.TextXAlignment.Left
+ResetLbl.TextColor3 = Theme.Text
+ResetLbl.ZIndex = 5
+ResetLbl.Parent = ResetBtn
 attachButtonEffects(ResetBtn, Theme.Card, ResetStroke)
 
 ResetBtn.MouseButton1Click:Connect(function()
@@ -1623,12 +1761,20 @@ ResetBtn.MouseButton1Click:Connect(function()
 end)
 
 --========================================================
--- TAB SWITCHING & WINDOW STATE
+-- TAB SWITCHING, MORPH ANIMATIONS & STARTUP POLISH
 --========================================================
+local currentTab = "Cmd"
 local function setTab(tab)
-	PageCmd.Visible = (tab == "Cmd")
-	PageTheme.Visible = (tab == "Theme")
-	PageSettings.Visible = (tab == "Settings")
+	local pages = { Cmd = PageCmd, Theme = PageTheme, Settings = PageSettings }
+	for key, pg in pairs(pages) do
+		local isTarget = (key == tab)
+		pg.Visible = isTarget
+		if isTarget and key ~= currentTab then
+			pg.Position = UDim2.fromOffset(18, 0)
+			tween(pg, SMOOTH_TWEEN, { Position = UDim2.fromOffset(0, 0) })
+		end
+	end
+	currentTab = tab
 
 	local map = {
 		{ key = "Cmd", side = SideCmd, lbl = TopLblCmd, x = 0.02, w = 0.32 },
@@ -1638,9 +1784,9 @@ local function setTab(tab)
 	for _, entry in ipairs(map) do
 		local active = (entry.key == tab)
 		entry.side.Bar.Visible = active
-		entry.side.Label.TextColor3 = active and Theme.Text or Theme.SubText
-		entry.side.Stroke.Transparency = active and 0.35 or 0.85
-		entry.lbl.TextColor3 = active and Theme.Text or Theme.SubText
+		tween(entry.side.Label, FAST_TWEEN, { TextColor3 = active and Theme.Text or Theme.SubText })
+		tween(entry.side.Stroke, FAST_TWEEN, { Transparency = active and 0.35 or 0.85 })
+		tween(entry.lbl, FAST_TWEEN, { TextColor3 = active and Theme.Text or Theme.SubText })
 		if active then
 			tween(TopTabUnderline, SMOOTH_TWEEN, {
 				Position = UDim2.new(entry.x, 0, 1, -2),
@@ -1664,16 +1810,24 @@ hCrownBtn.MouseButton1Click:Connect(function()
 end)
 
 local function collapse()
-	MainFrame.Visible = false
 	CollapsedBar.Position = MainFrame.Position
-	CollapsedBar.Visible = true
 	BlurObj.Enabled = false
+	if Config.UIEffects then
+		local t = tween(MainScale, MORPH_TWEEN, { Scale = 0.75 })
+		t.Completed:Wait()
+	end
+	MainFrame.Visible = false
+	CollapsedBar.Visible = true
+	CollapsedScale.Scale = math.clamp((Camera.ViewportSize.X - 24) / 540, 0.52, 1) * 0.92
+	tween(CollapsedScale, BOUNCE_TWEEN, { Scale = math.clamp((Camera.ViewportSize.X - 24) / 540, 0.52, 1) })
 end
 
 local function expand()
-	CollapsedBar.Visible = false
 	MainFrame.Position = CollapsedBar.Position
+	CollapsedBar.Visible = false
+	MainScale.Scale = TargetScale * 0.86
 	MainFrame.Visible = true
+	tween(MainScale, BOUNCE_TWEEN, { Scale = TargetScale })
 	BlurObj.Enabled = Config.BlurEffect
 end
 
@@ -1681,6 +1835,10 @@ local function closeAll()
 	stopFly()
 	setNoclip(false)
 	setInfJump(false)
+	if Config.UIEffects then
+		local t = tween(MainScale, FAST_TWEEN, { Scale = 0.8 })
+		if t then t.Completed:Wait() end
+	end
 	BlurObj:Destroy()
 	ScreenGui:Destroy()
 end
@@ -1693,5 +1851,22 @@ cCrownBtn.MouseButton1Click:Connect(function() expand() setTab("Cmd") end)
 hCloseBtn.MouseButton1Click:Connect(closeAll)
 cCloseBtn.MouseButton1Click:Connect(closeAll)
 
+--// Subtle Bottom Rim Breathing Shimmer
+task.spawn(function()
+	while ScreenGui.Parent do
+		if Config.UIEffects then
+			tween(BottomRim, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.45 })
+			task.wait(1.8)
+			if not ScreenGui.Parent then break end
+			tween(BottomRim, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { BackgroundTransparency = 0.08 })
+			task.wait(1.8)
+		else
+			task.wait(0.5)
+		end
+	end
+end)
+
+--// Polished Startup Reveal
 setTab("Cmd")
+tween(MainScale, BOUNCE_TWEEN, { Scale = TargetScale })
 notify("Delta Executor UI Loaded")
