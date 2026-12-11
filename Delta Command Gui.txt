@@ -1537,6 +1537,8 @@ local function validateAndRunSandbox(raw, logFn)
 	end
 end
 
+local appendConsole, applyTheme
+do --// Command Panel Scope
 --========================================================
 -- TAB 1: COMMAND PANEL (Editor + History + Console)
 --========================================================
@@ -1709,7 +1711,7 @@ HistoryTabBtn.MouseButton1Click:Connect(function()
 	HistoryTabBtn.TextColor3 = Theme.Text
 end)
 
-local function appendConsole(ok, msg)
+appendConsole = function(ok, msg)
 	if msg == "__CLEAR__" then
 		for _, c in ipairs(ConsoleScroll:GetChildren()) do
 			if c:IsA("TextLabel") then c:Destroy() end
@@ -1845,6 +1847,8 @@ ExecBtn.MouseButton1Click:Connect(function()
 	validateAndRunSandbox(CmdInput.Text, appendConsole)
 end)
 
+end --// Command Panel Scope
+do --// Color Theme Scope
 --========================================================
 -- TAB 2: COLOR THEME (Persistent)
 --========================================================
@@ -2131,7 +2135,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-local function applyTheme(color, saveToDisk)
+applyTheme = function(color, saveToDisk)
 	Theme.Accent = color
 	tween(BottomGlow, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(BottomRim, SMOOTH_TWEEN, { BackgroundColor3 = color })
@@ -2172,6 +2176,8 @@ end)
 
 selectPendingColor(Theme.Accent, 0)
 
+end --// Color Theme Scope
+do --// Loadstring Manager Scope
 --========================================================
 -- TAB 3: LOADSTRING MANAGER (Persistent Script Library)
 --========================================================
@@ -2644,6 +2650,8 @@ end)
 
 renderScriptList()
 
+end --// Loadstring Manager Scope
+do --// Settings Scope
 --========================================================
 -- TAB 4: SETTINGS (Persistent + Sliders + Confirmation)
 --========================================================
@@ -2891,6 +2899,7 @@ ResetBtn.MouseButton1Click:Connect(function()
 	})
 end)
 
+end --// Settings Scope
 --========================================================
 -- TAB SWITCHING & WINDOW CONTROLS
 --========================================================
@@ -3001,9 +3010,311 @@ task.spawn(function()
 	end
 end)
 
+--// Download / Resource Loading Screen (Reference Design)
+local function showLoadingScreen(onComplete)
+	local LoadFrame = Instance.new("Frame")
+	LoadFrame.Name = "LoadingOverlay"
+	LoadFrame.Size = UDim2.fromOffset(390, 226)
+	LoadFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	LoadFrame.Position = UDim2.fromScale(0.5, 0.5)
+	LoadFrame.BackgroundTransparency = 1
+	LoadFrame.ZIndex = 50
+	LoadFrame.Parent = ScreenGui
+
+	local LoadScale = Instance.new("UIScale", LoadFrame)
+	local vp = Camera and Camera.ViewportSize or Vector2.new(800, 450)
+	local targetLoadScale = math.clamp(math.min((vp.X - 32) / 390, (vp.Y - 32) / 226, 1), 0.55, 1) * Config.ScaleMultiplier
+	LoadScale.Scale = targetLoadScale * 0.85
+
+	local LoadShadow = Instance.new("ImageLabel")
+	LoadShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	LoadShadow.Position = UDim2.fromScale(0.5, 0.53)
+	LoadShadow.Size = UDim2.new(1, 44, 1, 44)
+	LoadShadow.BackgroundTransparency = 1
+	LoadShadow.Image = "rbxassetid://1316045217"
+	LoadShadow.ImageColor3 = Color3.new(0, 0, 0)
+	LoadShadow.ImageTransparency = 0.22
+	LoadShadow.ScaleType = Enum.ScaleType.Slice
+	LoadShadow.SliceCenter = Rect.new(10, 10, 118, 118)
+	LoadShadow.ZIndex = 49
+	LoadShadow.Parent = LoadFrame
+
+	local LoadBody = Instance.new("Frame")
+	LoadBody.Size = UDim2.fromScale(1, 1)
+	LoadBody.BackgroundColor3 = Color3.new(1, 1, 1)
+	LoadBody.BackgroundTransparency = 0.06
+	LoadBody.BorderSizePixel = 0
+	LoadBody.ClipsDescendants = true
+	LoadBody.ZIndex = 50
+	LoadBody.Parent = LoadFrame
+	Instance.new("UICorner", LoadBody).CornerRadius = UDim.new(0, 18)
+
+	local LoadGrad = Instance.new("UIGradient", LoadBody)
+	LoadGrad.Rotation = 90
+	LoadGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(10, 10, 14)),
+		ColorSequenceKeypoint.new(0.65, Color3.fromRGB(16, 16, 22)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 30, 38)),
+	})
+
+	local LoadStroke = Instance.new("UIStroke", LoadBody)
+	LoadStroke.Color = Theme.Accent
+	LoadStroke.Thickness = 1.4
+	LoadStroke.Transparency = 0.25
+
+	local LoadBottomGlow = Instance.new("Frame")
+	LoadBottomGlow.AnchorPoint = Vector2.new(0.5, 1)
+	LoadBottomGlow.Position = UDim2.fromScale(0.5, 1)
+	LoadBottomGlow.Size = UDim2.new(1, 0, 0.45, 0)
+	LoadBottomGlow.BackgroundColor3 = Theme.Accent
+	LoadBottomGlow.BackgroundTransparency = 0.85
+	LoadBottomGlow.BorderSizePixel = 0
+	LoadBottomGlow.ZIndex = 50
+	LoadBottomGlow.Parent = LoadBody
+	local lgGrad = Instance.new("UIGradient", LoadBottomGlow)
+	lgGrad.Rotation = -90
+	lgGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+
+	-- Orbiting Halo Ring behind Delta Logo
+	local HaloRing = Instance.new("Frame")
+	HaloRing.Size = UDim2.fromOffset(156, 46)
+	HaloRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	HaloRing.Position = UDim2.new(0.5, 0, 0, 24)
+	HaloRing.Rotation = -8
+	HaloRing.BackgroundTransparency = 1
+	HaloRing.ZIndex = 51
+	HaloRing.Parent = LoadFrame
+	Instance.new("UICorner", HaloRing).CornerRadius = UDim.new(1, 0)
+	local HaloStroke = Instance.new("UIStroke", HaloRing)
+	HaloStroke.Color = Theme.Accent
+	HaloStroke.Thickness = 2
+	HaloStroke.Transparency = 0.45
+
+	-- Floating Delta Logo
+	local LogoWrap = Instance.new("Frame")
+	LogoWrap.Size = UDim2.fromOffset(56, 56)
+	LogoWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+	LogoWrap.Position = UDim2.new(0.5, 0, 0, 12)
+	LogoWrap.BackgroundTransparency = 1
+	LogoWrap.ZIndex = 54
+	LogoWrap.Parent = LoadFrame
+	createDeltaLogo(LogoWrap, 54)
+
+	-- Twinkling 4-point Star Sparkles
+	local function makeStar(pos, sz)
+		local star = Instance.new("Frame")
+		star.Size = UDim2.fromOffset(sz, sz)
+		star.AnchorPoint = Vector2.new(0.5, 0.5)
+		star.Position = pos
+		star.BackgroundTransparency = 1
+		star.ZIndex = 55
+		star.Parent = LoadFrame
+		makeBar(star, UDim2.fromScale(1, 0.22), UDim2.fromScale(0.5, 0.5), 0, Color3.new(1, 1, 1), 55)
+		makeBar(star, UDim2.fromScale(0.22, 1), UDim2.fromScale(0.5, 0.5), 0, Color3.new(1, 1, 1), 55)
+		return star
+	end
+	local star1 = makeStar(UDim2.new(0.62, 0, 0, 14), 14)
+	local star2 = makeStar(UDim2.new(0.28, 0, 0.22, 0), 8)
+
+	-- Title & Subtitle
+	local LTitle = Instance.new("TextLabel")
+	LTitle.Size = UDim2.new(1, -24, 0, 26)
+	LTitle.Position = UDim2.new(0, 12, 0, 56)
+	LTitle.BackgroundTransparency = 1
+	LTitle.Text = "Delta Executor"
+	LTitle.Font = Enum.Font.GothamBold
+	LTitle.TextSize = 21
+	LTitle.TextColor3 = Theme.Text
+	LTitle.ZIndex = 52
+	LTitle.Parent = LoadBody
+
+	local LSub = Instance.new("TextLabel")
+	LSub.Size = UDim2.new(1, -24, 0, 18)
+	LSub.Position = UDim2.new(0, 12, 0, 84)
+	LSub.BackgroundTransparency = 1
+	LSub.Text = "Loading Resources..."
+	LSub.Font = Enum.Font.Gotham
+	LSub.TextSize = 12
+	LSub.TextColor3 = Theme.SubText
+	LSub.ZIndex = 52
+	LSub.Parent = LoadBody
+
+	-- Progress Bar + Percentage
+	local BarRow = Instance.new("Frame")
+	BarRow.Size = UDim2.new(1, -48, 0, 16)
+	BarRow.Position = UDim2.new(0, 24, 0, 114)
+	BarRow.BackgroundTransparency = 1
+	BarRow.ZIndex = 52
+	BarRow.Parent = LoadBody
+
+	local BarTrack = Instance.new("Frame")
+	BarTrack.Size = UDim2.new(1, -44, 0, 11)
+	BarTrack.Position = UDim2.new(0, 0, 0.5, -5)
+	BarTrack.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+	BarTrack.ZIndex = 52
+	BarTrack.Parent = BarRow
+	Instance.new("UICorner", BarTrack).CornerRadius = UDim.new(1, 0)
+	local btStroke = Instance.new("UIStroke", BarTrack)
+	btStroke.Color = Theme.Accent
+	btStroke.Transparency = 0.55
+	btStroke.Thickness = 1
+
+	local BarFill = Instance.new("Frame")
+	BarFill.Size = UDim2.fromScale(0, 1)
+	BarFill.BackgroundColor3 = Theme.Accent
+	BarFill.BorderSizePixel = 0
+	BarFill.ZIndex = 53
+	BarFill.Parent = BarTrack
+	Instance.new("UICorner", BarFill).CornerRadius = UDim.new(1, 0)
+
+	local PctLbl = Instance.new("TextLabel")
+	PctLbl.Size = UDim2.fromOffset(38, 16)
+	PctLbl.Position = UDim2.new(1, -38, 0, 0)
+	PctLbl.BackgroundTransparency = 1
+	PctLbl.Text = "0%"
+	PctLbl.Font = Enum.Font.GothamBold
+	PctLbl.TextSize = 12
+	PctLbl.TextXAlignment = Enum.TextXAlignment.Right
+	PctLbl.TextColor3 = Theme.Text
+	PctLbl.ZIndex = 52
+	PctLbl.Parent = BarRow
+
+	-- 8-Segment Rotating Spinner + Asset Status
+	local SpinRow = Instance.new("Frame")
+	SpinRow.Size = UDim2.new(1, -48, 0, 20)
+	SpinRow.Position = UDim2.new(0, 24, 0, 140)
+	SpinRow.BackgroundTransparency = 1
+	SpinRow.ZIndex = 52
+	SpinRow.Parent = LoadBody
+
+	local Spinner = Instance.new("Frame")
+	Spinner.Size = UDim2.fromOffset(16, 16)
+	Spinner.Position = UDim2.new(0.5, -86, 0.5, -8)
+	Spinner.BackgroundTransparency = 1
+	Spinner.ZIndex = 53
+	Spinner.Parent = SpinRow
+
+	for i = 0, 7 do
+		local a = math.rad(i * 45)
+		local seg = Instance.new("Frame", Spinner)
+		seg.Size = UDim2.fromOffset(3, 5)
+		seg.AnchorPoint = Vector2.new(0.5, 0.5)
+		seg.Position = UDim2.new(0.5, math.cos(a) * 6, 0.5, math.sin(a) * 6)
+		seg.Rotation = i * 45 + 90
+		seg.BackgroundColor3 = Theme.Accent
+		seg.BackgroundTransparency = i / 8
+		seg.BorderSizePixel = 0
+		seg.ZIndex = 53
+		Instance.new("UICorner", seg).CornerRadius = UDim.new(1, 0)
+	end
+
+	local SpinStatus = Instance.new("TextLabel")
+	SpinStatus.Size = UDim2.new(0, 160, 1, 0)
+	SpinStatus.Position = UDim2.new(0.5, -64, 0, 0)
+	SpinStatus.BackgroundTransparency = 1
+	SpinStatus.Text = "Loading script assets..."
+	SpinStatus.Font = Enum.Font.Gotham
+	SpinStatus.TextSize = 11
+	SpinStatus.TextXAlignment = Enum.TextXAlignment.Left
+	SpinStatus.TextColor3 = Theme.SubText
+	SpinStatus.ZIndex = 52
+	SpinStatus.Parent = SpinRow
+
+	-- Bottom Info Pill
+	local InfoPill = Instance.new("Frame")
+	InfoPill.Size = UDim2.new(1, -64, 0, 30)
+	InfoPill.Position = UDim2.new(0, 32, 1, -42)
+	InfoPill.BackgroundColor3 = Color3.fromRGB(16, 16, 21)
+	InfoPill.BackgroundTransparency = 0.2
+	InfoPill.ZIndex = 52
+	InfoPill.Parent = LoadBody
+	Instance.new("UICorner", InfoPill).CornerRadius = UDim.new(1, 0)
+	local ipStroke = Instance.new("UIStroke", InfoPill)
+	ipStroke.Color = Theme.Accent
+	ipStroke.Transparency = 0.72
+
+	local ipBadge = Instance.new("TextLabel")
+	ipBadge.Size = UDim2.fromOffset(16, 16)
+	ipBadge.Position = UDim2.new(0, 14, 0.5, -8)
+	ipBadge.BackgroundColor3 = Theme.Text
+	ipBadge.Text = "i"
+	ipBadge.Font = Enum.Font.GothamBold
+	ipBadge.TextSize = 10
+	ipBadge.TextColor3 = Theme.Panel
+	ipBadge.ZIndex = 53
+	ipBadge.Parent = InfoPill
+	Instance.new("UICorner", ipBadge).CornerRadius = UDim.new(1, 0)
+
+	local ipText = Instance.new("TextLabel")
+	ipText.Size = UDim2.new(1, -42, 1, 0)
+	ipText.Position = UDim2.fromOffset(36, 0)
+	ipText.BackgroundTransparency = 1
+	ipText.Text = "Please wait, this may take a few moments."
+	ipText.Font = Enum.Font.Gotham
+	ipText.TextSize = 10
+	ipText.TextXAlignment = Enum.TextXAlignment.Left
+	ipText.TextColor3 = Theme.SubText
+	ipText.ZIndex = 53
+	ipText.Parent = InfoPill
+
+	-- Animate Entrance + Spinner + Orbit + Progress
+	TweenService:Create(LoadScale, BOUNCE_TWEEN, { Scale = targetLoadScale }):Play()
+
+	local active = true
+	local spinConn = RunService.RenderStepped:Connect(function(dt)
+		if not active then return end
+		Spinner.Rotation = (Spinner.Rotation + dt * 260) % 360
+		local t = os.clock()
+		LogoWrap.Position = UDim2.new(0.5, 0, 0, 12 + math.sin(t * 2.6) * 3)
+		star1.Rotation = (t * 45) % 360
+		star2.Rotation = -(t * 60) % 360
+	end)
+
+	task.spawn(function()
+		local stages = {
+			{ pct = 0.28, label = "Loading script assets...", waitTime = 0.45 },
+			{ pct = 0.68, label = "Restoring saved themes & scripts...", waitTime = 0.55 },
+			{ pct = 0.92, label = "Initializing safe sandbox...", waitTime = 0.40 },
+			{ pct = 1.00, label = "Ready!", waitTime = 0.25 },
+		}
+		local currentPct = 0
+		for _, st in ipairs(stages) do
+			SpinStatus.Text = st.label
+			local startPct = currentPct
+			local elapsed = 0
+			while elapsed < st.waitTime do
+				elapsed = elapsed + RunService.RenderStepped:Wait()
+				local alpha = math.clamp(elapsed / st.waitTime, 0, 1)
+				currentPct = startPct + (st.pct - startPct) * alpha
+				BarFill.Size = UDim2.fromScale(currentPct, 1)
+				PctLbl.Text = tostring(math.round(currentPct * 100)) .. "%"
+			end
+			currentPct = st.pct
+			BarFill.Size = UDim2.fromScale(currentPct, 1)
+			PctLbl.Text = tostring(math.round(currentPct * 100)) .. "%"
+		end
+
+		active = false
+		spinConn:Disconnect()
+		local outTween = TweenService:Create(LoadScale, FAST_TWEEN, { Scale = targetLoadScale * 0.85 })
+		outTween:Play()
+		outTween.Completed:Wait()
+		LoadFrame:Destroy()
+		if onComplete then onComplete() end
+	end)
+end
+
 --// Startup Reveal & Initial Safe Console Message
+MainFrame.Visible = false
 applyTheme(Theme.Accent, false)
 setTab("Cmd")
-tween(MainScale, BOUNCE_TWEEN, { Scale = TargetScale })
 appendConsole(true, "Safe Sandbox ready. Type -cmds for supported commands.")
-notify("Delta Executor UI Loaded")
+showLoadingScreen(function()
+	MainScale.Scale = TargetScale * 0.88
+	MainFrame.Visible = true
+	tween(MainScale, BOUNCE_TWEEN, { Scale = TargetScale })
+	notify("Delta Executor UI Loaded")
+end)
