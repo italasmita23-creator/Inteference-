@@ -1,17 +1,15 @@
 --[[
 	========================================================================
-	Delta Executor Command UI — Mobile Edition (Zero-Tofu Pure-Luau Icons)
+	Delta Executor — Complete UI & Functionality Implementation
 	========================================================================
-	- 100% Pure-Luau Geometric Vector Icons (ZERO missing Unicode/tofu boxes)
-	- Top-Tier Polished Animations:
-		* Smooth Quint/Back Intro Reveal on Execution
-		* Smooth Collapse <-> Expand Morph Transition
-		* Subtle Slide-In Tab Transitions + Gliding Underline
-		* Animated Bottom Rim Shimmer + Tactile Press/Focus Depth
-	- Draggable Expanded Window & Collapsed Horizontal Bar (Touch + Mouse)
-	- Tab 1: Command Panel (Infinite Yield: -fly, -speed, -noclip, -infjump, -jp, -fov, -gravity, -re)
-	- Tab 2: Color Theme (180-Step Smooth Rainbow Ring Wheel + Droplet + Swatches + Apply)
-	- Tab 3: Settings (UI Effects, Blur Effect, Topmost, Auto Execute, Notifications, Reset)
+	- 4 Functional Categories:
+		1. Command Panel (Editor, Line Numbers, History, Output/Error Console, Safe Sandbox)
+		2. Color Theme (180-Capsule Rainbow Ring Wheel, Swatches, Custom Hex, Live Preview, Persistent Save)
+		3. Loadstring Manager (Persistent JSON Storage, Search, New, Open, Save, Rename, Delete, Restricted Sandbox)
+		4. Settings (Animations, Blur, Transparency Slider, Sound Effects, Notifications, Scale Slider, Reset Confirmation)
+	- Expanded & Collapsed ("Open ^") Draggable States
+	- 100% Pure-Luau Geometric Vector Icons (Zero missing-glyph boxes)
+	- Safe Restricted Command Environment (No remote code execution or external injection)
 ]]
 
 --// Services
@@ -19,13 +17,15 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
---// Safe GUI Parent (Delta / Mobile Executor Friendly)
+--// Safe GUI Parent
 local function getGuiParent()
 	local ok, hui = pcall(function()
 		return gethui and gethui()
@@ -53,19 +53,108 @@ if existingBlur then
 	existingBlur:Destroy()
 end
 
---// Configuration & Theme State
-local Config = {
+--// Persistent Local Storage Engine
+local DATA_FOLDER = "DeltaCommandUI_Data"
+local SCRIPTS_FILE = DATA_FOLDER .. "/scripts.json"
+local THEME_FILE = DATA_FOLDER .. "/theme.json"
+local SETTINGS_FILE = DATA_FOLDER .. "/settings.json"
+
+local Storage = {}
+local hasFS = (typeof(writefile) == "function" and typeof(readfile) == "function" and typeof(isfile) == "function")
+
+local function ensureFolder()
+	if not hasFS then return end
+	if typeof(isfolder) == "function" and typeof(makefolder) == "function" then
+		if not isfolder(DATA_FOLDER) then
+			pcall(makefolder, DATA_FOLDER)
+		end
+	end
+end
+
+function Storage.SaveJSON(path, data)
+	local okEnc, encoded = pcall(function()
+		return HttpService:JSONEncode(data)
+	end)
+	if not okEnc then
+		return false, "JSON encode failed"
+	end
+
+	if hasFS then
+		ensureFolder()
+		local okWrite, err = pcall(writefile, path, encoded)
+		if not okWrite then
+			return false, tostring(err)
+		end
+		return true
+	end
+
+	-- Fallback session-safe environment store if filesystem API is unavailable
+	if typeof(getgenv) == "function" then
+		local env = getgenv()
+		env._DeltaUIStore = env._DeltaUIStore or {}
+		env._DeltaUIStore[path] = encoded
+		return true
+	end
+	return false, "Persistent filesystem unavailable"
+end
+
+function Storage.LoadJSON(path, defaultVal)
+	local raw = nil
+	if hasFS and isfile(path) then
+		local okRead, content = pcall(readfile, path)
+		if okRead and type(content) == "string" and content ~= "" then
+			raw = content
+		end
+	elseif typeof(getgenv) == "function" then
+		local env = getgenv()
+		if env._DeltaUIStore and env._DeltaUIStore[path] then
+			raw = env._DeltaUIStore[path]
+		end
+	end
+
+	if not raw then
+		return defaultVal, false
+	end
+
+	local okDec, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if okDec and type(decoded) == "table" then
+		return decoded, true
+	end
+	return defaultVal, false
+end
+
+--// Default Settings & State
+local DefaultSettings = {
 	UIEffects = true,
 	BlurEffect = false,
-	Topmost = true,
-	AutoExecute = false,
+	Transparency = 0.08,
+	SoundEffects = true,
 	Notifications = true,
-	InfiniteYield = true,
+	ScaleMultiplier = 1.0,
 }
 
+local loadedSettings = Storage.LoadJSON(SETTINGS_FILE, {})
+local Config = {
+	UIEffects = (loadedSettings.UIEffects ~= nil) and loadedSettings.UIEffects or DefaultSettings.UIEffects,
+	BlurEffect = (loadedSettings.BlurEffect ~= nil) and loadedSettings.BlurEffect or DefaultSettings.BlurEffect,
+	Transparency = tonumber(loadedSettings.Transparency) or DefaultSettings.Transparency,
+	SoundEffects = (loadedSettings.SoundEffects ~= nil) and loadedSettings.SoundEffects or DefaultSettings.SoundEffects,
+	Notifications = (loadedSettings.Notifications ~= nil) and loadedSettings.Notifications or DefaultSettings.Notifications,
+	ScaleMultiplier = tonumber(loadedSettings.ScaleMultiplier) or DefaultSettings.ScaleMultiplier,
+}
+
+local loadedTheme = Storage.LoadJSON(THEME_FILE, { r = 255, g = 255, b = 255 })
+local savedAccent = Color3.fromRGB(
+	math.clamp(tonumber(loadedTheme.r) or 255, 0, 255),
+	math.clamp(tonumber(loadedTheme.g) or 255, 0, 255),
+	math.clamp(tonumber(loadedTheme.b) or 255, 0, 255)
+)
+
 local Theme = {
-	Accent = Color3.fromRGB(255, 255, 255),
-	PendingAccent = Color3.fromRGB(255, 255, 255),
+	Accent = savedAccent,
+	PendingAccent = savedAccent,
 	BgTop = Color3.fromRGB(9, 9, 12),
 	BgMid = Color3.fromRGB(15, 15, 19),
 	BgBottom = Color3.fromRGB(27, 27, 34),
@@ -74,13 +163,28 @@ local Theme = {
 	CardHover = Color3.fromRGB(30, 30, 38),
 	Text = Color3.fromRGB(246, 246, 250),
 	SubText = Color3.fromRGB(150, 150, 164),
+	Success = Color3.fromRGB(120, 235, 170),
+	Error = Color3.fromRGB(255, 115, 125),
 }
+
+--// Sound Effect Helper
+local ClickSound = Instance.new("Sound")
+ClickSound.SoundId = "rbxassetid://6895079853"
+ClickSound.Volume = 0.25
+ClickSound.Parent = SoundService
+
+local function playClickSound()
+	if Config.SoundEffects then
+		pcall(function()
+			ClickSound:Play()
+		end)
+	end
+end
 
 --// Tween Presets
 local FAST_TWEEN = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local BOUNCE_TWEEN = TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local SMOOTH_TWEEN = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local MORPH_TWEEN = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local BOUNCE_TWEEN = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local SMOOTH_TWEEN = TweenInfo.new(0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local function tween(obj, info, props)
 	if not Config.UIEffects then
@@ -94,7 +198,7 @@ local function tween(obj, info, props)
 	return t
 end
 
---// Depth & Tactile Effects
+--// Tactile Depth Helpers
 local function attachButtonEffects(btn, baseColor, strokeObj)
 	local scale = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 	scale.Parent = btn
@@ -114,8 +218,9 @@ local function attachButtonEffects(btn, baseColor, strokeObj)
 
 	btn.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			playClickSound()
 			if Config.UIEffects then
-				tween(scale, FAST_TWEEN, { Scale = 0.92 })
+				tween(scale, FAST_TWEEN, { Scale = 0.93 })
 				tween(flash, FAST_TWEEN, { BackgroundTransparency = 0.84 })
 				if strokeObj then
 					tween(strokeObj, FAST_TWEEN, { Transparency = 0.1 })
@@ -147,7 +252,7 @@ local function attachBoxEffects(box, container, baseColor, strokeObj)
 	scale.Parent = container
 
 	box.Focused:Connect(function()
-		tween(scale, FAST_TWEEN, { Scale = 1.008 })
+		tween(scale, FAST_TWEEN, { Scale = 1.006 })
 		tween(container, FAST_TWEEN, { BackgroundColor3 = Color3.fromRGB(16, 16, 22) })
 		if strokeObj then
 			tween(strokeObj, FAST_TWEEN, { Transparency = 0.18, Thickness = 1.4 })
@@ -163,7 +268,7 @@ local function attachBoxEffects(box, container, baseColor, strokeObj)
 	end)
 end
 
---// Draggable Helper (Mobile Touch + Mouse)
+--// Draggable Helper
 local function makeDraggable(dragHandle, targetFrame, syncFrame)
 	local dragging = false
 	local dragInput = nil
@@ -303,9 +408,9 @@ local function createVectorIcon(parent, kind, size, color)
 	elseif kind == "close" then
 		makeBar(f, UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.5, 0.5), 45, color, z)
 		makeBar(f, UDim2.fromScale(0.72, 0.14), UDim2.fromScale(0.5, 0.5), -45, color, z)
-	elseif kind == "expand" then
-		makeBar(f, UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.37, 0.52), 40, color, z)
-		makeBar(f, UDim2.fromScale(0.46, 0.14), UDim2.fromScale(0.63, 0.52), -40, color, z)
+	elseif kind == "expandUp" then
+		makeBar(f, UDim2.fromScale(0.44, 0.14), UDim2.fromScale(0.37, 0.48), -40, color, z)
+		makeBar(f, UDim2.fromScale(0.44, 0.14), UDim2.fromScale(0.63, 0.48), 40, color, z)
 	elseif kind == "play" then
 		local clip = Instance.new("Frame", f)
 		clip.Size = UDim2.fromScale(0.55, 0.8)
@@ -337,19 +442,6 @@ local function createVectorIcon(parent, kind, size, color)
 		rs.Thickness = 1.6
 		makeBar(f, UDim2.fromScale(0.28, 0.14), UDim2.fromScale(0.68, 0.22), 20, color, z + 1)
 		makeBar(f, UDim2.fromScale(0.14, 0.28), UDim2.fromScale(0.78, 0.30), 20, color, z + 1)
-	elseif kind == "infinity" then
-		for _, xPos in ipairs({ 0.33, 0.67 }) do
-			local loop = Instance.new("Frame", f)
-			loop.Size = UDim2.fromScale(0.42, 0.42)
-			loop.AnchorPoint = Vector2.new(0.5, 0.5)
-			loop.Position = UDim2.fromScale(xPos, 0.5)
-			loop.BackgroundTransparency = 1
-			loop.ZIndex = z
-			Instance.new("UICorner", loop).CornerRadius = UDim.new(1, 0)
-			local ls = Instance.new("UIStroke", loop)
-			ls.Color = color
-			ls.Thickness = 1.6
-		end
 	elseif kind == "copy" then
 		local back = Instance.new("Frame", f)
 		back.Size = UDim2.fromScale(0.62, 0.72)
@@ -382,6 +474,47 @@ local function createVectorIcon(parent, kind, size, color)
 		local bs = Instance.new("UIStroke", bin)
 		bs.Color = color
 		bs.Thickness = 1.4
+	elseif kind == "file" or kind == "save" then
+		local doc = Instance.new("Frame", f)
+		doc.Size = UDim2.fromScale(0.68, 0.78)
+		doc.AnchorPoint = Vector2.new(0.5, 0.5)
+		doc.Position = UDim2.fromScale(0.5, 0.5)
+		doc.BackgroundTransparency = 1
+		doc.ZIndex = z
+		Instance.new("UICorner", doc).CornerRadius = UDim.new(0, 2)
+		local ds = Instance.new("UIStroke", doc)
+		ds.Color = color
+		ds.Thickness = 1.5
+		if kind == "save" then
+			makeBar(f, UDim2.fromScale(0.38, 0.22), UDim2.fromScale(0.5, 0.28), 0, color, z + 1)
+			makeBar(f, UDim2.fromScale(0.42, 0.12), UDim2.fromScale(0.5, 0.68), 0, color, z + 1)
+		else
+			makeBar(f, UDim2.fromScale(0.40, 0.10), UDim2.fromScale(0.5, 0.38), 0, color, z + 1)
+			makeBar(f, UDim2.fromScale(0.40, 0.10), UDim2.fromScale(0.5, 0.58), 0, color, z + 1)
+		end
+	elseif kind == "pencil" then
+		makeBar(f, UDim2.fromScale(0.74, 0.18), UDim2.fromScale(0.5, 0.5), -45, color, z)
+		makeBar(f, UDim2.fromScale(0.18, 0.18), UDim2.fromScale(0.24, 0.76), 0, color, z)
+	elseif kind == "folder" then
+		makeBar(f, UDim2.fromScale(0.36, 0.16), UDim2.fromScale(0.32, 0.24), 0, color, z)
+		local box = Instance.new("Frame", f)
+		box.Size = UDim2.fromScale(0.78, 0.52)
+		box.Position = UDim2.fromScale(0.11, 0.32)
+		box.BackgroundColor3 = color
+		box.BorderSizePixel = 0
+		box.ZIndex = z
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 2)
+	elseif kind == "search" then
+		local ring = Instance.new("Frame", f)
+		ring.Size = UDim2.fromScale(0.56, 0.56)
+		ring.Position = UDim2.fromScale(0.12, 0.12)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = z
+		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+		local rs = Instance.new("UIStroke", ring)
+		rs.Color = color
+		rs.Thickness = 1.5
+		makeBar(f, UDim2.fromScale(0.34, 0.14), UDim2.fromScale(0.72, 0.72), 45, color, z)
 	elseif kind == "droplet" then
 		local base = Instance.new("Frame", f)
 		base.Name = "TintPart"
@@ -457,11 +590,10 @@ local function createVectorIcon(parent, kind, size, color)
 		half.BorderSizePixel = 0
 		half.ZIndex = z
 		Instance.new("UICorner", half).CornerRadius = UDim.new(1, 0)
-	elseif kind == "pin" then
-		makeBar(f, UDim2.fromScale(0.52, 0.16), UDim2.fromScale(0.5, 0.24), 0, color, z)
-		makeBar(f, UDim2.fromScale(0.36, 0.34), UDim2.fromScale(0.5, 0.44), 0, color, z)
-		makeBar(f, UDim2.fromScale(0.68, 0.14), UDim2.fromScale(0.5, 0.60), 0, color, z)
-		makeBar(f, UDim2.fromScale(0.14, 0.30), UDim2.fromScale(0.5, 0.78), 0, color, z)
+	elseif kind == "sound" then
+		makeBar(f, UDim2.fromScale(0.28, 0.36), UDim2.fromScale(0.32, 0.5), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.14, 0.54), UDim2.fromScale(0.56, 0.5), 0, color, z)
+		makeBar(f, UDim2.fromScale(0.12, 0.72), UDim2.fromScale(0.76, 0.5), 0, color, z)
 	elseif kind == "bell" then
 		local dome = Instance.new("Frame", f)
 		dome.Size = UDim2.fromScale(0.56, 0.54)
@@ -473,6 +605,20 @@ local function createVectorIcon(parent, kind, size, color)
 		Instance.new("UICorner", dome).CornerRadius = UDim.new(1, 0)
 		makeBar(f, UDim2.fromScale(0.76, 0.14), UDim2.fromScale(0.5, 0.68), 0, color, z)
 		makeBar(f, UDim2.fromScale(0.22, 0.16), UDim2.fromScale(0.5, 0.84), 0, color, z)
+	elseif kind == "scale" or kind == "opacity" then
+		local box = Instance.new("Frame", f)
+		box.Size = UDim2.fromScale(0.72, 0.72)
+		box.AnchorPoint = Vector2.new(0.5, 0.5)
+		box.Position = UDim2.fromScale(0.5, 0.5)
+		box.BackgroundTransparency = 1
+		box.ZIndex = z
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 3)
+		local bs = Instance.new("UIStroke", box)
+		bs.Color = color
+		bs.Thickness = 1.5
+		if kind == "scale" then
+			makeBar(f, UDim2.fromScale(0.32, 0.32), UDim2.fromScale(0.5, 0.5), 0, color, z + 1)
+		end
 	end
 
 	return f
@@ -488,11 +634,11 @@ ScreenGui.Parent = guiParent
 
 local BlurObj = Instance.new("BlurEffect")
 BlurObj.Name = "DeltaCommandBlur"
-BlurObj.Size = 0
-BlurObj.Enabled = false
+BlurObj.Size = Config.BlurEffect and 10 or 0
+BlurObj.Enabled = Config.BlurEffect
 BlurObj.Parent = Lighting
 
---// Helper: Circular Header Icon Button (using pure vector icon)
+--// Circular Header Icon Button
 local function makeCircleIconBtn(parent, iconKind, pos)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.fromOffset(28, 28)
@@ -514,7 +660,7 @@ local function makeCircleIconBtn(parent, iconKind, pos)
 	return btn, stroke
 end
 
---// Helper: Toggle Switch
+--// Toggle Switch
 local function makeToggle(parent, pos, initial, onChanged)
 	local track = Instance.new("TextButton")
 	track.Size = UDim2.fromOffset(38, 20)
@@ -546,8 +692,9 @@ local function makeToggle(parent, pos, initial, onChanged)
 			Position = state and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 			BackgroundColor3 = state and Color3.fromRGB(14, 14, 18) or Color3.new(1, 1, 1),
 		})
-		if not silent and onChanged then
-			onChanged(state)
+		if not silent then
+			playClickSound()
+			if onChanged then onChanged(state) end
 		end
 	end
 
@@ -561,8 +708,8 @@ end
 --// Main Expanded Window
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.fromOffset(540, 316)
-MainFrame.Position = UDim2.new(0.5, -270, 0.5, -158)
+MainFrame.Size = UDim2.fromOffset(600, 336)
+MainFrame.Position = UDim2.new(0.5, -300, 0.5, -168)
 MainFrame.BackgroundTransparency = 1
 MainFrame.BorderSizePixel = 0
 MainFrame.Parent = ScreenGui
@@ -573,7 +720,7 @@ MainScale.Scale = 0.85
 local Shadow = Instance.new("ImageLabel")
 Shadow.AnchorPoint = Vector2.new(0.5, 0.5)
 Shadow.Position = UDim2.fromScale(0.5, 0.52)
-Shadow.Size = UDim2.new(1, 44, 1, 44)
+Shadow.Size = UDim2.new(1, 46, 1, 46)
 Shadow.BackgroundTransparency = 1
 Shadow.Image = "rbxassetid://1316045217"
 Shadow.ImageColor3 = Color3.new(0, 0, 0)
@@ -587,6 +734,7 @@ local Body = Instance.new("Frame")
 Body.Name = "Body"
 Body.Size = UDim2.fromScale(1, 1)
 Body.BackgroundColor3 = Color3.new(1, 1, 1)
+Body.BackgroundTransparency = Config.Transparency
 Body.BorderSizePixel = 0
 Body.ClipsDescendants = true
 Body.ZIndex = 1
@@ -654,9 +802,10 @@ MainStroke.Transparency = 0.5
 --// Collapsed (Minimized) Horizontal Bar
 local CollapsedBar = Instance.new("Frame")
 CollapsedBar.Name = "CollapsedBar"
-CollapsedBar.Size = UDim2.fromOffset(540, 52)
+CollapsedBar.Size = UDim2.fromOffset(600, 52)
 CollapsedBar.Position = MainFrame.Position
 CollapsedBar.BackgroundColor3 = Color3.new(1, 1, 1)
+CollapsedBar.BackgroundTransparency = Config.Transparency
 CollapsedBar.BorderSizePixel = 0
 CollapsedBar.ClipsDescendants = true
 CollapsedBar.Visible = false
@@ -702,7 +851,36 @@ cSub.TextColor3 = Theme.SubText
 cSub.ZIndex = 3
 cSub.Parent = CollapsedBar
 
-local cExpandBtn = makeCircleIconBtn(CollapsedBar, "expand", UDim2.new(1, -172, 0.5, -14))
+-- "Open ^" Pill Button on Collapsed Bar (matching Reference)
+local OpenPillBtn = Instance.new("TextButton")
+OpenPillBtn.Size = UDim2.fromOffset(78, 28)
+OpenPillBtn.Position = UDim2.new(1, -222, 0.5, -14)
+OpenPillBtn.BackgroundColor3 = Theme.Card
+OpenPillBtn.Text = ""
+OpenPillBtn.AutoButtonColor = false
+OpenPillBtn.ZIndex = 4
+OpenPillBtn.Parent = CollapsedBar
+Instance.new("UICorner", OpenPillBtn).CornerRadius = UDim.new(1, 0)
+local OpenPillStroke = Instance.new("UIStroke", OpenPillBtn)
+OpenPillStroke.Color = Theme.Accent
+OpenPillStroke.Transparency = 0.55
+
+local openLbl = Instance.new("TextLabel")
+openLbl.Size = UDim2.new(0.65, 0, 1, 0)
+openLbl.Position = UDim2.fromOffset(12, 0)
+openLbl.BackgroundTransparency = 1
+openLbl.Text = "Open"
+openLbl.Font = Enum.Font.GothamSemibold
+openLbl.TextSize = 11
+openLbl.TextXAlignment = Enum.TextXAlignment.Left
+openLbl.TextColor3 = Theme.Text
+openLbl.ZIndex = 5
+openLbl.Parent = OpenPillBtn
+
+local openChev = createVectorIcon(OpenPillBtn, "expandUp", 13, Theme.Text)
+openChev.Position = UDim2.new(1, -16, 0.5, 0)
+attachButtonEffects(OpenPillBtn, Theme.Card, OpenPillStroke)
+
 local cCrownBtn = makeCircleIconBtn(CollapsedBar, "crown", UDim2.new(1, -138, 0.5, -14))
 local cGearBtn = makeCircleIconBtn(CollapsedBar, "gear", UDim2.new(1, -104, 0.5, -14))
 local cMinBtn = makeCircleIconBtn(CollapsedBar, "min", UDim2.new(1, -70, 0.5, -14))
@@ -715,13 +893,14 @@ local TargetScale = 1
 local function updateScale()
 	if not Camera then return end
 	local vp = Camera.ViewportSize
-	local scaleX = (vp.X - 24) / 540
-	local scaleY = (vp.Y - 24) / 316
-	TargetScale = math.clamp(math.min(scaleX, scaleY, 1), 0.52, 1)
+	local scaleX = (vp.X - 24) / 600
+	local scaleY = (vp.Y - 24) / 336
+	local base = math.clamp(math.min(scaleX, scaleY, 1), 0.48, 1)
+	TargetScale = math.clamp(base * Config.ScaleMultiplier, 0.42, 1.15)
 	if MainFrame.Visible then
 		tween(MainScale, SMOOTH_TWEEN, { Scale = TargetScale })
 	end
-	CollapsedScale.Scale = math.clamp(scaleX, 0.52, 1)
+	CollapsedScale.Scale = math.clamp(scaleX * Config.ScaleMultiplier, 0.45, 1.1)
 end
 updateScale()
 Camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
@@ -776,9 +955,9 @@ HeaderDivider.BorderSizePixel = 0
 HeaderDivider.ZIndex = 3
 HeaderDivider.Parent = Body
 
---// Left Sidebar
+--// Left Sidebar (4 Categories + Version Card)
 local Sidebar = Instance.new("Frame")
-Sidebar.Size = UDim2.new(0, 126, 1, -66)
+Sidebar.Size = UDim2.new(0, 134, 1, -66)
 Sidebar.Position = UDim2.fromOffset(10, 60)
 Sidebar.BackgroundColor3 = Theme.Panel
 Sidebar.BackgroundTransparency = 0.35
@@ -835,11 +1014,11 @@ local function makeSideBtn(glyphKind, glyphText, label, yPos)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Size = UDim2.new(1, -36, 1, 0)
-	lbl.Position = UDim2.fromOffset(33, 0)
+	lbl.Position = UDim2.fromOffset(34, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = label
 	lbl.Font = Enum.Font.GothamSemibold
-	lbl.TextSize = 11
+	lbl.TextSize = 10
 	lbl.TextWrapped = true
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextColor3 = Theme.SubText
@@ -851,12 +1030,13 @@ local function makeSideBtn(glyphKind, glyphText, label, yPos)
 end
 
 local SideCmd = makeSideBtn(nil, ">_", "Command Panel", 8)
-local SideTheme = makeSideBtn("palette", nil, "Color Theme", 52)
-local SideSettings = makeSideBtn("gear", nil, "Settings", 96)
+local SideTheme = makeSideBtn("palette", nil, "Color Theme", 50)
+local SideScripts = makeSideBtn("save", nil, "Loadstring Manager", 92)
+local SideSettings = makeSideBtn("gear", nil, "Settings", 134)
 
 local VerCard = Instance.new("Frame")
-VerCard.Size = UDim2.new(1, -12, 0, 38)
-VerCard.Position = UDim2.new(0, 6, 1, -44)
+VerCard.Size = UDim2.new(1, -12, 0, 36)
+VerCard.Position = UDim2.new(0, 6, 1, -42)
 VerCard.BackgroundColor3 = Theme.Card
 VerCard.BackgroundTransparency = 0.35
 VerCard.BorderSizePixel = 0
@@ -866,7 +1046,7 @@ Instance.new("UICorner", VerCard).CornerRadius = UDim.new(0, 9)
 
 local VerIcon = Instance.new("TextLabel")
 VerIcon.Size = UDim2.fromOffset(18, 18)
-VerIcon.Position = UDim2.new(0, 9, 0.5, -9)
+VerIcon.Position = UDim2.new(0, 8, 0.5, -9)
 VerIcon.BackgroundColor3 = Theme.Text
 VerIcon.Text = "i"
 VerIcon.Font = Enum.Font.GothamBold
@@ -878,11 +1058,11 @@ Instance.new("UICorner", VerIcon).CornerRadius = UDim.new(1, 0)
 
 local VerText = Instance.new("TextLabel")
 VerText.Size = UDim2.new(1, -34, 1, 0)
-VerText.Position = UDim2.fromOffset(32, 0)
+VerText.Position = UDim2.fromOffset(31, 0)
 VerText.BackgroundTransparency = 1
 VerText.Text = "Delta Executor\nv2.0.0"
 VerText.Font = Enum.Font.Gotham
-VerText.TextSize = 10
+VerText.TextSize = 9
 VerText.TextXAlignment = Enum.TextXAlignment.Left
 VerText.TextColor3 = Theme.SubText
 VerText.ZIndex = 5
@@ -890,8 +1070,8 @@ VerText.Parent = VerCard
 
 --// Right Content Area
 local ContentArea = Instance.new("Frame")
-ContentArea.Size = UDim2.new(1, -152, 1, -66)
-ContentArea.Position = UDim2.fromOffset(142, 60)
+ContentArea.Size = UDim2.new(1, -160, 1, -66)
+ContentArea.Position = UDim2.fromOffset(150, 60)
 ContentArea.BackgroundTransparency = 1
 ContentArea.ZIndex = 3
 ContentArea.Parent = Body
@@ -912,28 +1092,28 @@ local function makeTopTab(glyphKind, glyphText, label, xScale, widthScale)
 	btn.Parent = TopSubBar
 
 	if glyphKind then
-		local g = createVectorIcon(btn, glyphKind, 13, Theme.Text)
-		g.Position = UDim2.new(0, 14, 0.5, 0)
+		local g = createVectorIcon(btn, glyphKind, 12, Theme.Text)
+		g.Position = UDim2.new(0, 10, 0.5, 0)
 	else
 		local ico = Instance.new("TextLabel")
 		ico.Size = UDim2.fromOffset(16, 16)
-		ico.Position = UDim2.new(0, 6, 0.5, -8)
+		ico.Position = UDim2.new(0, 3, 0.5, -8)
 		ico.BackgroundTransparency = 1
 		ico.Text = glyphText
 		ico.Font = Enum.Font.GothamBold
-		ico.TextSize = 11
+		ico.TextSize = 10
 		ico.TextColor3 = Theme.Text
 		ico.ZIndex = 5
 		ico.Parent = btn
 	end
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -26, 1, 0)
-	lbl.Position = UDim2.fromOffset(26, 0)
+	lbl.Size = UDim2.new(1, -22, 1, 0)
+	lbl.Position = UDim2.fromOffset(21, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = label
 	lbl.Font = Enum.Font.GothamSemibold
-	lbl.TextSize = 11
+	lbl.TextSize = 10
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextColor3 = Theme.Text
 	lbl.ZIndex = 5
@@ -941,13 +1121,14 @@ local function makeTopTab(glyphKind, glyphText, label, xScale, widthScale)
 	return btn, lbl
 end
 
-local TopTabCmd, TopLblCmd = makeTopTab(nil, ">_", "Command Panel", 0, 0.36)
-local TopTabTheme, TopLblTheme = makeTopTab("palette", nil, "Color Theme", 0.36, 0.34)
-local TopTabSettings, TopLblSettings = makeTopTab("gear", nil, "Settings", 0.70, 0.30)
+local TopTabCmd, TopLblCmd = makeTopTab(nil, ">_", "Command Panel", 0.00, 0.27)
+local TopTabTheme, TopLblTheme = makeTopTab("palette", nil, "Color Theme", 0.27, 0.23)
+local TopTabScripts, TopLblScripts = makeTopTab("save", nil, "Loadstring Manager", 0.50, 0.30)
+local TopTabSettings, TopLblSettings = makeTopTab("gear", nil, "Settings", 0.80, 0.20)
 
 local TopTabUnderline = Instance.new("Frame")
-TopTabUnderline.Size = UDim2.new(0.32, 0, 0, 2)
-TopTabUnderline.Position = UDim2.new(0.02, 0, 1, -2)
+TopTabUnderline.Size = UDim2.new(0.24, 0, 0, 2)
+TopTabUnderline.Position = UDim2.new(0.01, 0, 1, -2)
 TopTabUnderline.BackgroundColor3 = Theme.Accent
 TopTabUnderline.BorderSizePixel = 0
 TopTabUnderline.ZIndex = 5
@@ -975,6 +1156,13 @@ PageTheme.Visible = false
 PageTheme.ZIndex = 3
 PageTheme.Parent = Pages
 
+local PageScripts = Instance.new("Frame")
+PageScripts.Size = UDim2.fromScale(1, 1)
+PageScripts.BackgroundTransparency = 1
+PageScripts.Visible = false
+PageScripts.ZIndex = 3
+PageScripts.Parent = Pages
+
 local PageSettings = Instance.new("Frame")
 PageSettings.Size = UDim2.fromScale(1, 1)
 PageSettings.BackgroundTransparency = 1
@@ -993,7 +1181,7 @@ Toast.Font = Enum.Font.GothamMedium
 Toast.TextSize = 11
 Toast.TextColor3 = Theme.Accent
 Toast.Visible = false
-Toast.ZIndex = 20
+Toast.ZIndex = 30
 Toast.Parent = ContentArea
 Instance.new("UICorner", Toast).CornerRadius = UDim.new(1, 0)
 local ToastStroke = Instance.new("UIStroke", Toast)
@@ -1006,18 +1194,354 @@ local function notify(msg)
 	Toast.Position = UDim2.new(0.5, 0, 0, -10)
 	Toast.Visible = true
 	tween(Toast, BOUNCE_TWEEN, { Position = UDim2.new(0.5, 0, 0, 2) })
-	task.delay(2.2, function()
+	task.delay(2.3, function()
 		if Toast.Text == "  " .. msg .. "  " then
 			Toast.Visible = false
 		end
 	end)
 end
 
+--// Modal Confirmation & Input Overlay
+local ModalOverlay = Instance.new("Frame")
+ModalOverlay.Size = UDim2.fromScale(1, 1)
+ModalOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
+ModalOverlay.BackgroundTransparency = 0.45
+ModalOverlay.Visible = false
+ModalOverlay.ZIndex = 40
+ModalOverlay.Parent = Body
+
+local ModalCard = Instance.new("Frame")
+ModalCard.Size = UDim2.fromOffset(290, 150)
+ModalCard.AnchorPoint = Vector2.new(0.5, 0.5)
+ModalCard.Position = UDim2.fromScale(0.5, 0.5)
+ModalCard.BackgroundColor3 = Theme.Card
+ModalCard.BorderSizePixel = 0
+ModalCard.ZIndex = 41
+ModalCard.Parent = ModalOverlay
+Instance.new("UICorner", ModalCard).CornerRadius = UDim.new(0, 12)
+local ModalStroke = Instance.new("UIStroke", ModalCard)
+ModalStroke.Color = Theme.Accent
+ModalStroke.Transparency = 0.4
+
+local ModalTitle = Instance.new("TextLabel")
+ModalTitle.Size = UDim2.new(1, -24, 0, 22)
+ModalTitle.Position = UDim2.fromOffset(12, 12)
+ModalTitle.BackgroundTransparency = 1
+ModalTitle.Text = "Confirm"
+ModalTitle.Font = Enum.Font.GothamBold
+ModalTitle.TextSize = 13
+ModalTitle.TextXAlignment = Enum.TextXAlignment.Left
+ModalTitle.TextColor3 = Theme.Text
+ModalTitle.ZIndex = 42
+ModalTitle.Parent = ModalCard
+
+local ModalMsg = Instance.new("TextLabel")
+ModalMsg.Size = UDim2.new(1, -24, 0, 36)
+ModalMsg.Position = UDim2.fromOffset(12, 36)
+ModalMsg.BackgroundTransparency = 1
+ModalMsg.Text = ""
+ModalMsg.Font = Enum.Font.Gotham
+ModalMsg.TextSize = 11
+ModalMsg.TextWrapped = true
+ModalMsg.TextXAlignment = Enum.TextXAlignment.Left
+ModalMsg.TextColor3 = Theme.SubText
+ModalMsg.ZIndex = 42
+ModalMsg.Parent = ModalCard
+
+local ModalInputBox = Instance.new("Frame")
+ModalInputBox.Size = UDim2.new(1, -24, 0, 32)
+ModalInputBox.Position = UDim2.fromOffset(12, 66)
+ModalInputBox.BackgroundColor3 = Theme.Panel
+ModalInputBox.Visible = false
+ModalInputBox.ZIndex = 42
+ModalInputBox.Parent = ModalCard
+Instance.new("UICorner", ModalInputBox).CornerRadius = UDim.new(0, 8)
+local ModalInputStroke = Instance.new("UIStroke", ModalInputBox)
+ModalInputStroke.Color = Theme.Accent
+ModalInputStroke.Transparency = 0.65
+
+local ModalInput = Instance.new("TextBox")
+ModalInput.Size = UDim2.new(1, -16, 1, 0)
+ModalInput.Position = UDim2.fromOffset(8, 0)
+ModalInput.BackgroundTransparency = 1
+ModalInput.Text = ""
+ModalInput.PlaceholderText = "Enter name..."
+ModalInput.PlaceholderColor3 = Theme.SubText
+ModalInput.Font = Enum.Font.GothamMedium
+ModalInput.TextSize = 11
+ModalInput.TextXAlignment = Enum.TextXAlignment.Left
+ModalInput.TextColor3 = Theme.Text
+ModalInput.ZIndex = 43
+ModalInput.Parent = ModalInputBox
+attachBoxEffects(ModalInput, ModalInputBox, Theme.Panel, ModalInputStroke)
+
+local ModalCancelBtn = Instance.new("TextButton")
+ModalCancelBtn.Size = UDim2.new(0.45, 0, 0, 30)
+ModalCancelBtn.Position = UDim2.new(0.04, 0, 1, -40)
+ModalCancelBtn.BackgroundColor3 = Theme.Panel
+ModalCancelBtn.Text = "Cancel"
+ModalCancelBtn.Font = Enum.Font.GothamSemibold
+ModalCancelBtn.TextSize = 11
+ModalCancelBtn.TextColor3 = Theme.SubText
+ModalCancelBtn.AutoButtonColor = false
+ModalCancelBtn.ZIndex = 42
+ModalCancelBtn.Parent = ModalCard
+Instance.new("UICorner", ModalCancelBtn).CornerRadius = UDim.new(0, 8)
+local mcStroke = Instance.new("UIStroke", ModalCancelBtn)
+mcStroke.Color = Theme.Accent
+mcStroke.Transparency = 0.72
+attachButtonEffects(ModalCancelBtn, Theme.Panel, mcStroke)
+
+local ModalConfirmBtn = Instance.new("TextButton")
+ModalConfirmBtn.Size = UDim2.new(0.45, 0, 0, 30)
+ModalConfirmBtn.Position = UDim2.new(0.51, 0, 1, -40)
+ModalConfirmBtn.BackgroundColor3 = Theme.Text
+ModalConfirmBtn.Text = "Confirm"
+ModalConfirmBtn.Font = Enum.Font.GothamBold
+ModalConfirmBtn.TextSize = 11
+ModalConfirmBtn.TextColor3 = Theme.Panel
+ModalConfirmBtn.AutoButtonColor = false
+ModalConfirmBtn.ZIndex = 42
+ModalConfirmBtn.Parent = ModalCard
+Instance.new("UICorner", ModalConfirmBtn).CornerRadius = UDim.new(0, 8)
+attachButtonEffects(ModalConfirmBtn, Theme.Text, nil)
+
+local modalCallback = nil
+local function showModal(opts)
+	ModalTitle.Text = opts.title or "Confirm"
+	ModalMsg.Text = opts.message or ""
+	ModalInputBox.Visible = opts.hasInput == true
+	ModalMsg.Visible = not ModalInputBox.Visible
+	ModalInput.Text = opts.defaultText or ""
+	ModalInput.PlaceholderText = opts.placeholder or "Enter value..."
+	ModalConfirmBtn.Text = opts.confirmText or "Confirm"
+	modalCallback = opts.onConfirm
+	ModalOverlay.Visible = true
+end
+
+ModalCancelBtn.MouseButton1Click:Connect(function()
+	ModalOverlay.Visible = false
+	modalCallback = nil
+end)
+
+ModalConfirmBtn.MouseButton1Click:Connect(function()
+	local cb = modalCallback
+	local txt = ModalInput.Text
+	ModalOverlay.Visible = false
+	modalCallback = nil
+	if cb then cb(txt) end
+end)
+
 --========================================================
--- TAB 1: COMMAND PANEL
+-- RESTRICTED SAFE SANDBOX COMMAND ENGINE
+--========================================================
+local State = {
+	Flying = false,
+	FlySpeed = 50,
+	Noclip = false,
+	InfJump = false,
+	FlyConn = nil,
+	NoclipConn = nil,
+	InfJumpConn = nil,
+	BodyVel = nil,
+	BodyGyro = nil,
+}
+
+local function getChar()
+	local char = LocalPlayer.Character
+	if not char then return nil, nil, nil end
+	return char, char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
+end
+
+local function stopFly()
+	State.Flying = false
+	if State.FlyConn then State.FlyConn:Disconnect() State.FlyConn = nil end
+	if State.BodyVel then State.BodyVel:Destroy() State.BodyVel = nil end
+	if State.BodyGyro then State.BodyGyro:Destroy() State.BodyGyro = nil end
+	local _, hum = getChar()
+	if hum then hum.PlatformStand = false end
+end
+
+local function startFly(speed)
+	stopFly()
+	local _, hum, root = getChar()
+	if not hum or not root then return false, "Character not ready" end
+
+	State.FlySpeed = math.clamp(tonumber(speed) or State.FlySpeed, 5, 300)
+	State.Flying = true
+	hum.PlatformStand = true
+
+	local bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+	State.BodyVel = bv
+
+	local bg = Instance.new("BodyGyro")
+	bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+	bg.P = 18000
+	bg.D = 400
+	bg.CFrame = root.CFrame
+	bg.Parent = root
+	State.BodyGyro = bg
+
+	local currentVel = Vector3.zero
+	State.FlyConn = RunService.RenderStepped:Connect(function(dt)
+		local _, h, r = getChar()
+		if not State.Flying or not h or not r or h.Health <= 0 then
+			stopFly()
+			return
+		end
+		local camCF = Camera.CFrame
+		local moveDir = h.MoveDirection
+		local targetVel = Vector3.zero
+
+		if moveDir.Magnitude > 0.05 then
+			local flatLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
+			local flatRight = Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
+			if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
+			if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
+			targetVel = (camCF.LookVector * moveDir:Dot(flatLook) + camCF.RightVector * moveDir:Dot(flatRight)) * State.FlySpeed
+		end
+
+		currentVel = currentVel:Lerp(targetVel, math.clamp(dt * 10, 0, 1))
+		bv.Velocity = currentVel
+		local tilt = -math.clamp(currentVel:Dot(camCF.RightVector) / math.max(State.FlySpeed, 1), -1, 1) * math.rad(12)
+		bg.CFrame = bg.CFrame:Lerp(camCF * CFrame.Angles(0, 0, tilt), math.clamp(dt * 12, 0, 1))
+	end)
+
+	return true, "Fly enabled (speed: " .. tostring(State.FlySpeed) .. ")"
+end
+
+local function setNoclip(enabled)
+	State.Noclip = enabled
+	if State.NoclipConn then State.NoclipConn:Disconnect() State.NoclipConn = nil end
+	if enabled then
+		State.NoclipConn = RunService.Stepped:Connect(function()
+			local char = LocalPlayer.Character
+			if not char then return end
+			for _, p in ipairs(char:GetDescendants()) do
+				if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+			end
+		end)
+		return true, "Noclip enabled"
+	end
+	return true, "Noclip disabled"
+end
+
+local function setInfJump(enabled)
+	State.InfJump = enabled
+	if State.InfJumpConn then State.InfJumpConn:Disconnect() State.InfJumpConn = nil end
+	if enabled then
+		State.InfJumpConn = UserInputService.JumpRequest:Connect(function()
+			local _, hum = getChar()
+			if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+		end)
+		return true, "Infinite Jump enabled"
+	end
+	return true, "Infinite Jump disabled"
+end
+
+local SafeCommands = {
+	fly = function(a) return startFly(a[1]) end,
+	unfly = function() stopFly() return true, "Fly disabled" end,
+	speed = function(a)
+		local v = tonumber(a[1])
+		if not v then return false, "Usage: -speed &lt;number&gt;" end
+		v = math.clamp(v, 0, 300)
+		local _, h = getChar()
+		if not h then return false, "Humanoid not found" end
+		h.WalkSpeed = v
+		return true, "WalkSpeed set to " .. tostring(v)
+	end,
+	jp = function(a)
+		local v = tonumber(a[1])
+		if not v then return false, "Usage: -jp &lt;number&gt;" end
+		v = math.clamp(v, 0, 300)
+		local _, h = getChar()
+		if not h then return false, "Humanoid not found" end
+		h.UseJumpPower = true
+		h.JumpPower = v
+		return true, "JumpPower set to " .. tostring(v)
+	end,
+	noclip = function() return setNoclip(true) end,
+	clip = function() return setNoclip(false) end,
+	infjump = function() return setInfJump(true) end,
+	uninfjump = function() return setInfJump(false) end,
+	fov = function(a)
+		local v = tonumber(a[1])
+		if not v then return false, "Usage: -fov <20-120>" end
+		v = math.clamp(v, 20, 120)
+		tween(Camera, SMOOTH_TWEEN, { FieldOfView = v })
+		return true, "FOV set to " .. tostring(v)
+	end,
+	gravity = function(a)
+		local v = tonumber(a[1]) or 196.2
+		workspace.Gravity = math.clamp(v, 0, 1000)
+		return true, "Gravity set to " .. tostring(workspace.Gravity)
+	end,
+	echo = function(a)
+		if #a == 0 then return false, "Usage: -echo &lt;message&gt;" end
+		return true, table.concat(a, " ")
+	end,
+	re = function()
+		local c = LocalPlayer.Character
+		if not c then return false, "Character not found" end
+		c:BreakJoints()
+		return true, "Respawning character..."
+	end,
+	cmds = function()
+		return true, "Supported: -fly [spd], -unfly, -speed &lt;n&gt;, -jp &lt;n&gt;, -noclip, -clip, -infjump, -uninfjump, -fov &lt;n&gt;, -gravity &lt;n&gt;, -echo &lt;txt&gt;, -re, -clear"
+	end,
+}
+SafeCommands.ws = SafeCommands.speed
+SafeCommands.jumppower = SafeCommands.jp
+SafeCommands.unnoclip = SafeCommands.clip
+SafeCommands.respawn = SafeCommands.re
+SafeCommands.help = SafeCommands.cmds
+
+local function validateAndRunSandbox(raw, logFn)
+	local ranAny = false
+	for line in raw:gmatch("[^\r\n]+") do
+		local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
+		if trimmed ~= "" and trimmed:sub(1, 2) ~= "--" then
+			ranAny = true
+			local lower = string.lower(trimmed)
+			if lower:find("loadstring") or lower:find("httpget") or lower:find("getfenv") or lower:find("require%(") then
+				logFn(false, "Blocked: External/arbitrary code execution is disabled in safe sandbox.")
+			else
+				local cmdLine = trimmed
+				if cmdLine:sub(1, 1) == "-" then cmdLine = cmdLine:sub(2) end
+				local parts = {}
+				for w in cmdLine:gmatch("%S+") do table.insert(parts, w) end
+				if #parts > 0 then
+					local name = string.lower(parts[1])
+					table.remove(parts, 1)
+					if name == "clear" then
+						logFn(true, "__CLEAR__")
+					else
+						local fn = SafeCommands[name]
+						if fn then
+							local ok, msg = fn(parts)
+							logFn(ok, msg)
+						else
+							logFn(false, "Unknown command '-" .. name .. "'. Try -cmds")
+						end
+					end
+				end
+			end
+		end
+	end
+	if not ranAny then
+		logFn(false, "No commands entered.")
+	end
+end
+
+--========================================================
+-- TAB 1: COMMAND PANEL (Editor + History + Console)
 --========================================================
 local EditorBox = Instance.new("Frame")
-EditorBox.Size = UDim2.new(1, 0, 1, -44)
+EditorBox.Size = UDim2.new(1, 0, 0.52, -4)
 EditorBox.BackgroundColor3 = Theme.Panel
 EditorBox.BackgroundTransparency = 0.15
 EditorBox.BorderSizePixel = 0
@@ -1029,20 +1553,20 @@ EditorStroke.Color = Theme.Accent
 EditorStroke.Transparency = 0.72
 
 local LineNums = Instance.new("TextLabel")
-LineNums.Size = UDim2.new(0, 24, 1, -16)
-LineNums.Position = UDim2.fromOffset(8, 10)
+LineNums.Size = UDim2.new(0, 24, 1, -14)
+LineNums.Position = UDim2.fromOffset(8, 8)
 LineNums.BackgroundTransparency = 1
-LineNums.Text = "1\n2\n3"
+LineNums.Text = "1\n2"
 LineNums.Font = Enum.Font.Code
-LineNums.TextSize = 13
+LineNums.TextSize = 12
 LineNums.TextYAlignment = Enum.TextYAlignment.Top
 LineNums.TextColor3 = Color3.fromRGB(95, 95, 108)
 LineNums.ZIndex = 4
 LineNums.Parent = EditorBox
 
 local LineDivider = Instance.new("Frame")
-LineDivider.Size = UDim2.new(0, 1, 1, -16)
-LineDivider.Position = UDim2.fromOffset(34, 8)
+LineDivider.Size = UDim2.new(0, 1, 1, -14)
+LineDivider.Position = UDim2.fromOffset(34, 7)
 LineDivider.BackgroundColor3 = Theme.Accent
 LineDivider.BackgroundTransparency = 0.88
 LineDivider.BorderSizePixel = 0
@@ -1050,14 +1574,14 @@ LineDivider.ZIndex = 4
 LineDivider.Parent = EditorBox
 
 local CmdInput = Instance.new("TextBox")
-CmdInput.Size = UDim2.new(1, -106, 1, -18)
-CmdInput.Position = UDim2.fromOffset(42, 10)
+CmdInput.Size = UDim2.new(1, -106, 1, -16)
+CmdInput.Position = UDim2.fromOffset(42, 8)
 CmdInput.BackgroundTransparency = 1
-CmdInput.PlaceholderText = "-- Type your command here... (e.g. -fly 50, -speed 32)"
+CmdInput.PlaceholderText = "-- Type safe command (e.g. -fly 50, -speed 32, -cmds)"
 CmdInput.PlaceholderColor3 = Theme.SubText
 CmdInput.Text = ""
 CmdInput.Font = Enum.Font.Code
-CmdInput.TextSize = 13
+CmdInput.TextSize = 12
 CmdInput.MultiLine = true
 CmdInput.ClearTextOnFocus = false
 CmdInput.TextWrapped = true
@@ -1066,18 +1590,13 @@ CmdInput.TextYAlignment = Enum.TextYAlignment.Top
 CmdInput.TextColor3 = Theme.Text
 CmdInput.ZIndex = 4
 CmdInput.Parent = EditorBox
-
 attachBoxEffects(CmdInput, EditorBox, Theme.Panel, EditorStroke)
 
 CmdInput:GetPropertyChangedSignal("Text"):Connect(function()
 	local lines = 1
-	for _ in CmdInput.Text:gmatch("\n") do
-		lines = lines + 1
-	end
+	for _ in CmdInput.Text:gmatch("\n") do lines = lines + 1 end
 	local nums = {}
-	for i = 1, math.max(lines, 2) do
-		table.insert(nums, tostring(i))
-	end
+	for i = 1, math.max(lines, 2) do table.insert(nums, tostring(i)) end
 	LineNums.Text = table.concat(nums, "\n")
 end)
 
@@ -1111,21 +1630,135 @@ ClearStroke.Transparency = 0.72
 createVectorIcon(ClearBtn, "trash", 14, Theme.Text)
 attachButtonEffects(ClearBtn, Theme.Card, ClearStroke)
 
-CopyBtn.MouseButton1Click:Connect(function()
-	local ok = pcall(function()
-		if setclipboard then setclipboard(CmdInput.Text) end
+-- Console + History Panel
+local ConsolePanel = Instance.new("Frame")
+ConsolePanel.Size = UDim2.new(1, 0, 0.48, -42)
+ConsolePanel.Position = UDim2.new(0, 0, 0.52, 2)
+ConsolePanel.BackgroundColor3 = Theme.Panel
+ConsolePanel.BackgroundTransparency = 0.22
+ConsolePanel.BorderSizePixel = 0
+ConsolePanel.ZIndex = 3
+ConsolePanel.Parent = PageCmd
+Instance.new("UICorner", ConsolePanel).CornerRadius = UDim.new(0, 10)
+local ConsoleStroke = Instance.new("UIStroke", ConsolePanel)
+ConsoleStroke.Color = Theme.Accent
+ConsoleStroke.Transparency = 0.8
+
+local ConsoleHeader = Instance.new("Frame")
+ConsoleHeader.Size = UDim2.new(1, 0, 0, 22)
+ConsoleHeader.BackgroundTransparency = 1
+ConsoleHeader.ZIndex = 4
+ConsoleHeader.Parent = ConsolePanel
+
+local ConsoleTabBtn = Instance.new("TextButton")
+ConsoleTabBtn.Size = UDim2.fromOffset(70, 20)
+ConsoleTabBtn.Position = UDim2.fromOffset(8, 2)
+ConsoleTabBtn.BackgroundTransparency = 1
+ConsoleTabBtn.Text = "Output"
+ConsoleTabBtn.Font = Enum.Font.GothamBold
+ConsoleTabBtn.TextSize = 10
+ConsoleTabBtn.TextColor3 = Theme.Text
+ConsoleTabBtn.ZIndex = 5
+ConsoleTabBtn.Parent = ConsoleHeader
+
+local HistoryTabBtn = Instance.new("TextButton")
+HistoryTabBtn.Size = UDim2.fromOffset(70, 20)
+HistoryTabBtn.Position = UDim2.fromOffset(78, 2)
+HistoryTabBtn.BackgroundTransparency = 1
+HistoryTabBtn.Text = "History"
+HistoryTabBtn.Font = Enum.Font.GothamSemibold
+HistoryTabBtn.TextSize = 10
+HistoryTabBtn.TextColor3 = Theme.SubText
+HistoryTabBtn.ZIndex = 5
+HistoryTabBtn.Parent = ConsoleHeader
+
+local ConsoleScroll = Instance.new("ScrollingFrame")
+ConsoleScroll.Size = UDim2.new(1, -12, 1, -24)
+ConsoleScroll.Position = UDim2.fromOffset(6, 22)
+ConsoleScroll.BackgroundTransparency = 1
+ConsoleScroll.ScrollBarThickness = 2
+ConsoleScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ConsoleScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ConsoleScroll.ZIndex = 4
+ConsoleScroll.Parent = ConsolePanel
+Instance.new("UIListLayout", ConsoleScroll).Padding = UDim.new(0, 2)
+
+local HistoryScroll = Instance.new("ScrollingFrame")
+HistoryScroll.Size = ConsoleScroll.Size
+HistoryScroll.Position = ConsoleScroll.Position
+HistoryScroll.BackgroundTransparency = 1
+HistoryScroll.ScrollBarThickness = 2
+HistoryScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+HistoryScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+HistoryScroll.Visible = false
+HistoryScroll.ZIndex = 4
+HistoryScroll.Parent = ConsolePanel
+Instance.new("UIListLayout", HistoryScroll).Padding = UDim.new(0, 3)
+
+ConsoleTabBtn.MouseButton1Click:Connect(function()
+	ConsoleScroll.Visible = true
+	HistoryScroll.Visible = false
+	ConsoleTabBtn.TextColor3 = Theme.Text
+	HistoryTabBtn.TextColor3 = Theme.SubText
+end)
+
+HistoryTabBtn.MouseButton1Click:Connect(function()
+	ConsoleScroll.Visible = false
+	HistoryScroll.Visible = true
+	ConsoleTabBtn.TextColor3 = Theme.SubText
+	HistoryTabBtn.TextColor3 = Theme.Text
+end)
+
+local function appendConsole(ok, msg)
+	if msg == "__CLEAR__" then
+		for _, c in ipairs(ConsoleScroll:GetChildren()) do
+			if c:IsA("TextLabel") then c:Destroy() end
+		end
+		return
+	end
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -4, 0, 0)
+	lbl.AutomaticSize = Enum.AutomaticSize.Y
+	lbl.BackgroundTransparency = 1
+	lbl.Text = (ok and "[OK] " or "[ERR] ") .. tostring(msg)
+	lbl.Font = Enum.Font.Code
+	lbl.TextSize = 10
+	lbl.TextWrapped = true
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextColor3 = ok and Theme.Success or Theme.Error
+	lbl.ZIndex = 5
+	lbl.Parent = ConsoleScroll
+	task.defer(function()
+		ConsoleScroll.CanvasPosition = Vector2.new(0, ConsoleScroll.AbsoluteCanvasSize.Y)
 	end)
-	notify(ok and "Copied to clipboard" or "Clipboard ready")
-end)
+end
 
-ClearBtn.MouseButton1Click:Connect(function()
-	CmdInput.Text = ""
-	notify("Cleared")
-end)
+local function addHistoryItem(cmdText)
+	local trimmed = cmdText:gsub("^%s+", ""):gsub("%s+$", "")
+	if trimmed == "" then return end
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -4, 0, 20)
+	btn.BackgroundColor3 = Theme.Card
+	btn.BackgroundTransparency = 0.35
+	btn.Text = "  " .. trimmed:gsub("\n", " ; ")
+	btn.Font = Enum.Font.Code
+	btn.TextSize = 10
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextColor3 = Theme.Text
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.ZIndex = 5
+	btn.Parent = HistoryScroll
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+	btn.MouseButton1Click:Connect(function()
+		CmdInput.Text = trimmed
+		notify("Loaded from history")
+	end)
+end
 
+-- Bottom Action Bar
 local ActionBar = Instance.new("Frame")
-ActionBar.Size = UDim2.new(1, 0, 0, 38)
-ActionBar.Position = UDim2.new(0, 0, 1, -38)
+ActionBar.Size = UDim2.new(1, 0, 0, 36)
+ActionBar.Position = UDim2.new(0, 0, 1, -36)
 ActionBar.BackgroundColor3 = Theme.Panel
 ActionBar.BackgroundTransparency = 0.15
 ActionBar.BorderSizePixel = 0
@@ -1137,10 +1770,10 @@ ActionStroke.Color = Theme.Accent
 ActionStroke.Transparency = 0.75
 
 local ExecBtn = Instance.new("TextButton")
-ExecBtn.Size = UDim2.new(0.45, 0, 1, -6)
+ExecBtn.Size = UDim2.new(0.42, 0, 1, -6)
 ExecBtn.Position = UDim2.fromOffset(4, 3)
 ExecBtn.BackgroundColor3 = Theme.Card
-ExecBtn.BackgroundTransparency = 0.25
+ExecBtn.BackgroundTransparency = 0.2
 ExecBtn.Text = ""
 ExecBtn.AutoButtonColor = false
 ExecBtn.ZIndex = 4
@@ -1150,231 +1783,70 @@ local ExecStroke = Instance.new("UIStroke", ExecBtn)
 ExecStroke.Color = Theme.Accent
 ExecStroke.Transparency = 0.85
 
-local execPlayIco = createVectorIcon(ExecBtn, "play", 13, Theme.Text)
+local execPlayIco = createVectorIcon(ExecBtn, "play", 12, Theme.Text)
 execPlayIco.Position = UDim2.new(0.24, 0, 0.5, 0)
 local ExecLbl = Instance.new("TextLabel")
 ExecLbl.Size = UDim2.fromScale(0.6, 1)
-ExecLbl.Position = UDim2.fromScale(0.35, 0)
+ExecLbl.Position = UDim2.fromScale(0.36, 0)
 ExecLbl.BackgroundTransparency = 1
 ExecLbl.Text = "Execute"
 ExecLbl.Font = Enum.Font.GothamBold
-ExecLbl.TextSize = 12
+ExecLbl.TextSize = 11
 ExecLbl.TextXAlignment = Enum.TextXAlignment.Left
 ExecLbl.TextColor3 = Theme.Text
 ExecLbl.ZIndex = 5
 ExecLbl.Parent = ExecBtn
 attachButtonEffects(ExecBtn, Theme.Card, ExecStroke)
 
-local ActionSep = Instance.new("Frame")
-ActionSep.Size = UDim2.new(0, 1, 0.6, 0)
-ActionSep.Position = UDim2.new(0.48, 0, 0.2, 0)
-ActionSep.BackgroundColor3 = Theme.Accent
-ActionSep.BackgroundTransparency = 0.82
-ActionSep.BorderSizePixel = 0
-ActionSep.ZIndex = 4
-ActionSep.Parent = ActionBar
+local ClearConsoleBtn = Instance.new("TextButton")
+ClearConsoleBtn.Size = UDim2.new(0.30, 0, 1, -6)
+ClearConsoleBtn.Position = UDim2.new(0.44, 0, 0, 3)
+ClearConsoleBtn.BackgroundColor3 = Theme.Card
+ClearConsoleBtn.BackgroundTransparency = 0.35
+ClearConsoleBtn.Text = "Clear Log"
+ClearConsoleBtn.Font = Enum.Font.GothamSemibold
+ClearConsoleBtn.TextSize = 10
+ClearConsoleBtn.TextColor3 = Theme.SubText
+ClearConsoleBtn.AutoButtonColor = false
+ClearConsoleBtn.ZIndex = 4
+ClearConsoleBtn.Parent = ActionBar
+Instance.new("UICorner", ClearConsoleBtn).CornerRadius = UDim.new(0, 8)
+attachButtonEffects(ClearConsoleBtn, Theme.Card, nil)
 
-local iyInfIco = createVectorIcon(ActionBar, "infinity", 16, Theme.Text)
-iyInfIco.Position = UDim2.new(0.535, 0, 0.5, 0)
+local SandboxBadge = Instance.new("TextLabel")
+SandboxBadge.Size = UDim2.new(0.24, 0, 1, 0)
+SandboxBadge.Position = UDim2.new(0.75, 0, 0, 0)
+SandboxBadge.BackgroundTransparency = 1
+SandboxBadge.Text = "Safe Sandbox"
+SandboxBadge.Font = Enum.Font.GothamMedium
+SandboxBadge.TextSize = 10
+SandboxBadge.TextColor3 = Theme.SubText
+SandboxBadge.ZIndex = 4
+SandboxBadge.Parent = ActionBar
 
-local IYLabel = Instance.new("TextLabel")
-IYLabel.Size = UDim2.new(0.28, 0, 1, 0)
-IYLabel.Position = UDim2.new(0.575, 0, 0, 0)
-IYLabel.BackgroundTransparency = 1
-IYLabel.Text = "Infinite Yield"
-IYLabel.Font = Enum.Font.GothamSemibold
-IYLabel.TextSize = 11
-IYLabel.TextXAlignment = Enum.TextXAlignment.Left
-IYLabel.TextColor3 = Theme.Text
-IYLabel.ZIndex = 4
-IYLabel.Parent = ActionBar
-
-local IYToggle = makeToggle(ActionBar, UDim2.new(1, -46, 0.5, -10), Config.InfiniteYield, function(val)
-	Config.InfiniteYield = val
-	notify(val and "Infinite Yield active" or "Infinite Yield paused")
-end)
-
---========================================================
--- COMMAND ENGINE (Infinite Yield Inspired)
---========================================================
-local State = {
-	Flying = false,
-	FlySpeed = 50,
-	Noclip = false,
-	InfJump = false,
-	FlyConn = nil,
-	NoclipConn = nil,
-	InfJumpConn = nil,
-	BodyVel = nil,
-	BodyGyro = nil,
-}
-
-local function getChar()
-	local char = LocalPlayer.Character
-	if not char then return nil, nil, nil end
-	return char, char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart")
-end
-
-local function stopFly()
-	State.Flying = false
-	if State.FlyConn then State.FlyConn:Disconnect() State.FlyConn = nil end
-	if State.BodyVel then State.BodyVel:Destroy() State.BodyVel = nil end
-	if State.BodyGyro then State.BodyGyro:Destroy() State.BodyGyro = nil end
-	local _, hum = getChar()
-	if hum then hum.PlatformStand = false end
-end
-
-local function startFly(speed)
-	stopFly()
-	local _, hum, root = getChar()
-	if not hum or not root then notify("Character not ready") return end
-
-	State.FlySpeed = tonumber(speed) or State.FlySpeed
-	State.Flying = true
-	hum.PlatformStand = true
-
-	local bv = Instance.new("BodyVelocity")
-	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-	bv.Velocity = Vector3.zero
-	bv.Parent = root
-	State.BodyVel = bv
-
-	local bg = Instance.new("BodyGyro")
-	bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
-	bg.P = 18000
-	bg.D = 400
-	bg.CFrame = root.CFrame
-	bg.Parent = root
-	State.BodyGyro = bg
-
-	local currentVel = Vector3.zero
-	State.FlyConn = RunService.RenderStepped:Connect(function(dt)
-		local _, h, r = getChar()
-		if not State.Flying or not h or not r or h.Health <= 0 then
-			stopFly()
-			return
-		end
-
-		local camCF = Camera.CFrame
-		local moveDir = h.MoveDirection
-		local targetVel = Vector3.zero
-
-		if moveDir.Magnitude > 0.05 then
-			local flatLook = Vector3.new(camCF.LookVector.X, 0, camCF.LookVector.Z)
-			local flatRight = Vector3.new(camCF.RightVector.X, 0, camCF.RightVector.Z)
-			if flatLook.Magnitude > 0.001 then flatLook = flatLook.Unit end
-			if flatRight.Magnitude > 0.001 then flatRight = flatRight.Unit end
-
-			targetVel = (camCF.LookVector * moveDir:Dot(flatLook) + camCF.RightVector * moveDir:Dot(flatRight)) * State.FlySpeed
-		end
-
-		currentVel = currentVel:Lerp(targetVel, math.clamp(dt * 10, 0, 1))
-		bv.Velocity = currentVel
-
-		local tilt = -math.clamp(currentVel:Dot(camCF.RightVector) / math.max(State.FlySpeed, 1), -1, 1) * math.rad(12)
-		bg.CFrame = bg.CFrame:Lerp(camCF * CFrame.Angles(0, 0, tilt), math.clamp(dt * 12, 0, 1))
+CopyBtn.MouseButton1Click:Connect(function()
+	local ok = pcall(function()
+		if setclipboard then setclipboard(CmdInput.Text) end
 	end)
+	notify(ok and "Copied to clipboard" or "Clipboard ready")
+end)
 
-	notify("Fly enabled (speed: " .. tostring(State.FlySpeed) .. ")")
-end
+ClearBtn.MouseButton1Click:Connect(function()
+	CmdInput.Text = ""
+	notify("Editor cleared")
+end)
 
-local function setNoclip(enabled)
-	State.Noclip = enabled
-	if State.NoclipConn then State.NoclipConn:Disconnect() State.NoclipConn = nil end
-	if enabled then
-		State.NoclipConn = RunService.Stepped:Connect(function()
-			local char = LocalPlayer.Character
-			if not char then return end
-			for _, p in ipairs(char:GetDescendants()) do
-				if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
-			end
-		end)
-		notify("Noclip enabled")
-	else
-		notify("Noclip disabled")
-	end
-end
+ClearConsoleBtn.MouseButton1Click:Connect(function()
+	appendConsole(true, "__CLEAR__")
+end)
 
-local function setInfJump(enabled)
-	State.InfJump = enabled
-	if State.InfJumpConn then State.InfJumpConn:Disconnect() State.InfJumpConn = nil end
-	if enabled then
-		State.InfJumpConn = UserInputService.JumpRequest:Connect(function()
-			local _, hum = getChar()
-			if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-		end)
-		notify("Infinite Jump enabled")
-	else
-		notify("Infinite Jump disabled")
-	end
-end
-
-local Commands = {
-	fly = function(a) startFly(a[1]) end,
-	unfly = function() stopFly() notify("Fly disabled") end,
-	speed = function(a)
-		local v = tonumber(a[1]) or 32
-		local _, h = getChar()
-		if h then h.WalkSpeed = v notify("WalkSpeed: " .. tostring(v)) end
-	end,
-	jp = function(a)
-		local v = tonumber(a[1]) or 75
-		local _, h = getChar()
-		if h then h.UseJumpPower = true h.JumpPower = v notify("JumpPower: " .. tostring(v)) end
-	end,
-	noclip = function() setNoclip(true) end,
-	clip = function() setNoclip(false) end,
-	infjump = function() setInfJump(true) end,
-	uninfjump = function() setInfJump(false) end,
-	fov = function(a)
-		local v = math.clamp(tonumber(a[1]) or 70, 20, 120)
-		tween(Camera, SMOOTH_TWEEN, { FieldOfView = v })
-		notify("FOV: " .. tostring(v))
-	end,
-	gravity = function(a)
-		local v = tonumber(a[1]) or 196.2
-		workspace.Gravity = v
-		notify("Gravity: " .. tostring(v))
-	end,
-	re = function()
-		local c = LocalPlayer.Character
-		if c then c:BreakJoints() notify("Respawning...") end
-	end,
-	cmds = function()
-		notify("-fly -unfly -speed -jp -noclip -clip -infjump -fov -gravity -re")
-	end,
-}
-Commands.ws = Commands.speed
-Commands.jumppower = Commands.jp
-Commands.unnoclip = Commands.clip
-Commands.respawn = Commands.re
-Commands.help = Commands.cmds
-
-local function runCommands(raw)
-	if not Config.InfiniteYield then notify("Enable Infinite Yield first") return end
-	for line in raw:gmatch("[^\r\n]+") do
-		local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
-		if trimmed ~= "" and trimmed:sub(1, 2) ~= "--" then
-			if trimmed:sub(1, 1) == "-" then trimmed = trimmed:sub(2) end
-			local parts = {}
-			for w in trimmed:gmatch("%S+") do table.insert(parts, w) end
-			if #parts > 0 then
-				local name = string.lower(parts[1])
-				table.remove(parts, 1)
-				local fn = Commands[name]
-				if fn then fn(parts) else notify("Unknown: -" .. name) end
-			end
-		end
-	end
-end
-
-ExecBtn.MouseButton1Click:Connect(function() runCommands(CmdInput.Text) end)
-CmdInput.FocusLost:Connect(function(enterPressed)
-	if enterPressed or Config.AutoExecute then runCommands(CmdInput.Text) end
+ExecBtn.MouseButton1Click:Connect(function()
+	addHistoryItem(CmdInput.Text)
+	validateAndRunSandbox(CmdInput.Text, appendConsole)
 end)
 
 --========================================================
--- TAB 2: COLOR THEME (Seamless 180-Capsule Rainbow Ring)
+-- TAB 2: COLOR THEME (Persistent)
 --========================================================
 local WheelPanel = Instance.new("Frame")
 WheelPanel.Size = UDim2.new(1, 0, 1, 0)
@@ -1388,13 +1860,13 @@ local WheelPanelStroke = Instance.new("UIStroke", WheelPanel)
 WheelPanelStroke.Color = Theme.Accent
 WheelPanelStroke.Transparency = 0.78
 
-local RingSize = 128
-local RingMidRadius = 51
+local RingSize = 132
+local RingMidRadius = 52
 local RingThickness = 22
 
 local WheelFrame = Instance.new("Frame")
 WheelFrame.Size = UDim2.fromOffset(RingSize, RingSize)
-WheelFrame.Position = UDim2.fromOffset(22, 16)
+WheelFrame.Position = UDim2.fromOffset(22, 22)
 WheelFrame.BackgroundTransparency = 1
 WheelFrame.ZIndex = 4
 WheelFrame.Parent = WheelPanel
@@ -1427,7 +1899,6 @@ Instance.new("UICorner", OuterRingOutline).CornerRadius = UDim.new(1, 0)
 local OuterRingStroke = Instance.new("UIStroke", OuterRingOutline)
 OuterRingStroke.Color = Color3.new(1, 1, 1)
 OuterRingStroke.Transparency = 0.72
-OuterRingStroke.Thickness = 1
 
 local InnerHole = Instance.new("Frame")
 InnerHole.Size = UDim2.fromOffset((RingMidRadius - RingThickness * 0.5) * 2, (RingMidRadius - RingThickness * 0.5) * 2)
@@ -1441,7 +1912,6 @@ Instance.new("UICorner", InnerHole).CornerRadius = UDim.new(1, 0)
 local HoleStroke = Instance.new("UIStroke", InnerHole)
 HoleStroke.Color = Theme.Accent
 HoleStroke.Transparency = 0.72
-HoleStroke.Thickness = 1
 
 local dropletHolder = createVectorIcon(InnerHole, "droplet", 28, Theme.PendingAccent)
 
@@ -1459,8 +1929,8 @@ RingKnobStroke.Color = Color3.new(1, 1, 1)
 RingKnobStroke.Thickness = 2
 
 local ThemeRight = Instance.new("Frame")
-ThemeRight.Size = UDim2.new(1, -184, 1, -24)
-ThemeRight.Position = UDim2.fromOffset(168, 12)
+ThemeRight.Size = UDim2.new(1, -186, 1, -24)
+ThemeRight.Position = UDim2.fromOffset(172, 12)
 ThemeRight.BackgroundTransparency = 1
 ThemeRight.ZIndex = 4
 ThemeRight.Parent = WheelPanel
@@ -1468,7 +1938,7 @@ ThemeRight.Parent = WheelPanel
 local SelTitle = Instance.new("TextLabel")
 SelTitle.Size = UDim2.new(1, 0, 0, 16)
 SelTitle.BackgroundTransparency = 1
-SelTitle.Text = "Selected Theme Color"
+SelTitle.Text = "Theme Preview"
 SelTitle.Font = Enum.Font.GothamSemibold
 SelTitle.TextSize = 11
 SelTitle.TextXAlignment = Enum.TextXAlignment.Left
@@ -1477,39 +1947,53 @@ SelTitle.ZIndex = 4
 SelTitle.Parent = ThemeRight
 
 local PreviewBox = Instance.new("Frame")
-PreviewBox.Size = UDim2.new(1, 0, 0, 36)
-PreviewBox.Position = UDim2.fromOffset(0, 22)
+PreviewBox.Size = UDim2.new(1, 0, 0, 32)
+PreviewBox.Position = UDim2.fromOffset(0, 20)
 PreviewBox.BackgroundColor3 = Theme.PendingAccent
 PreviewBox.BorderSizePixel = 0
 PreviewBox.ZIndex = 4
 PreviewBox.Parent = ThemeRight
-Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 9)
+Instance.new("UICorner", PreviewBox).CornerRadius = UDim.new(0, 8)
 local PreviewStroke = Instance.new("UIStroke", PreviewBox)
 PreviewStroke.Color = Color3.new(1, 1, 1)
 PreviewStroke.Transparency = 0.6
 
-local HexReadout = Instance.new("TextLabel")
-HexReadout.Size = UDim2.new(1, 0, 0, 16)
-HexReadout.Position = UDim2.fromOffset(0, 62)
-HexReadout.BackgroundTransparency = 1
-HexReadout.Text = "#FFFFFF  -  255, 255, 255"
-HexReadout.Font = Enum.Font.GothamMedium
-HexReadout.TextSize = 10
-HexReadout.TextXAlignment = Enum.TextXAlignment.Left
-HexReadout.TextColor3 = Theme.SubText
-HexReadout.ZIndex = 4
-HexReadout.Parent = ThemeRight
+-- Custom Hex Input
+local HexInputFrame = Instance.new("Frame")
+HexInputFrame.Size = UDim2.new(1, 0, 0, 26)
+HexInputFrame.Position = UDim2.fromOffset(0, 58)
+HexInputFrame.BackgroundColor3 = Theme.Card
+HexInputFrame.ZIndex = 4
+HexInputFrame.Parent = ThemeRight
+Instance.new("UICorner", HexInputFrame).CornerRadius = UDim.new(0, 7)
+local HexStroke = Instance.new("UIStroke", HexInputFrame)
+HexStroke.Color = Theme.Accent
+HexStroke.Transparency = 0.72
+
+local HexInput = Instance.new("TextBox")
+HexInput.Size = UDim2.new(1, -12, 1, 0)
+HexInput.Position = UDim2.fromOffset(6, 0)
+HexInput.BackgroundTransparency = 1
+HexInput.Text = "#FFFFFF"
+HexInput.PlaceholderText = "#RRGGBB"
+HexInput.Font = Enum.Font.Code
+HexInput.TextSize = 11
+HexInput.TextXAlignment = Enum.TextXAlignment.Left
+HexInput.TextColor3 = Theme.Text
+HexInput.ZIndex = 5
+HexInput.Parent = HexInputFrame
+attachBoxEffects(HexInput, HexInputFrame, Theme.Card, HexStroke)
 
 local SwatchRow = Instance.new("Frame")
-SwatchRow.Size = UDim2.new(1, 0, 0, 30)
-SwatchRow.Position = UDim2.fromOffset(0, 86)
+SwatchRow.Size = UDim2.new(1, 0, 0, 28)
+SwatchRow.Position = UDim2.fromOffset(0, 90)
 SwatchRow.BackgroundTransparency = 1
 SwatchRow.ZIndex = 4
 SwatchRow.Parent = ThemeRight
 
 local SwatchLayout = Instance.new("UIListLayout", SwatchRow)
 SwatchLayout.FillDirection = Enum.FillDirection.Horizontal
-SwatchLayout.Padding = UDim.new(0, 8)
+SwatchLayout.Padding = UDim.new(0, 7)
 
 local presets = {
 	Color3.fromRGB(255, 255, 255),
@@ -1527,7 +2011,7 @@ local function selectPendingColor(c, activeIdx)
 	local r = math.round(c.R * 255)
 	local g = math.round(c.G * 255)
 	local b = math.round(c.B * 255)
-	HexReadout.Text = string.format("#%02X%02X%02X  -  %d, %d, %d", r, g, b, r, g, b)
+	HexInput.Text = string.format("#%02X%02X%02X", r, g, b)
 
 	for _, child in ipairs(dropletHolder:GetChildren()) do
 		if child:IsA("Frame") and child.Name == "TintPart" then
@@ -1540,51 +2024,82 @@ local function selectPendingColor(c, activeIdx)
 	end
 end
 
+HexInput.FocusLost:Connect(function()
+	local hex = HexInput.Text:gsub("#", ""):gsub("%s+", "")
+	if #hex == 6 then
+		local r = tonumber(hex:sub(1, 2), 16)
+		local g = tonumber(hex:sub(3, 4), 16)
+		local b = tonumber(hex:sub(5, 6), 16)
+		if r and g and b then
+			selectPendingColor(Color3.fromRGB(r, g, b), 0)
+			return
+		end
+	end
+	selectPendingColor(Theme.PendingAccent, 0)
+end)
+
 for idx, col in ipairs(presets) do
 	local sw = Instance.new("TextButton")
-	sw.Size = UDim2.fromOffset(26, 26)
+	sw.Size = UDim2.fromOffset(24, 24)
 	sw.BackgroundColor3 = col
 	sw.Text = ""
 	sw.AutoButtonColor = false
 	sw.ZIndex = 5
 	sw.Parent = SwatchRow
-	Instance.new("UICorner", sw).CornerRadius = UDim.new(0, 7)
+	Instance.new("UICorner", sw).CornerRadius = UDim.new(0, 6)
 	local sStroke = Instance.new("UIStroke", sw)
 	sStroke.Color = Color3.new(1, 1, 1)
-	sStroke.Transparency = (idx == 1) and 0 or 0.72
-	sStroke.Thickness = (idx == 1) and 2 or 1
+	sStroke.Transparency = 0.72
+	sStroke.Thickness = 1
 	table.insert(swatchStrokes, sStroke)
 	attachButtonEffects(sw, col, sStroke)
 	sw.MouseButton1Click:Connect(function() selectPendingColor(col, idx) end)
 end
 
 local ApplyThemeBtn = Instance.new("TextButton")
-ApplyThemeBtn.Size = UDim2.new(1, 0, 0, 34)
-ApplyThemeBtn.Position = UDim2.new(0, 0, 1, -34)
+ApplyThemeBtn.Size = UDim2.new(0.58, 0, 0, 32)
+ApplyThemeBtn.Position = UDim2.new(0, 0, 1, -32)
 ApplyThemeBtn.BackgroundColor3 = Theme.Card
 ApplyThemeBtn.Text = ""
 ApplyThemeBtn.AutoButtonColor = false
 ApplyThemeBtn.ZIndex = 5
 ApplyThemeBtn.Parent = ThemeRight
-Instance.new("UICorner", ApplyThemeBtn).CornerRadius = UDim.new(0, 9)
+Instance.new("UICorner", ApplyThemeBtn).CornerRadius = UDim.new(0, 8)
 local ApplyStroke = Instance.new("UIStroke", ApplyThemeBtn)
 ApplyStroke.Color = Theme.Accent
 ApplyStroke.Transparency = 0.55
 
-local applyCheck = createVectorIcon(ApplyThemeBtn, "check", 14, Theme.Text)
-applyCheck.Position = UDim2.new(0.28, 0, 0.5, 0)
+local applyCheck = createVectorIcon(ApplyThemeBtn, "check", 13, Theme.Text)
+applyCheck.Position = UDim2.new(0.18, 0, 0.5, 0)
 local ApplyLbl = Instance.new("TextLabel")
-ApplyLbl.Size = UDim2.fromScale(0.6, 1)
-ApplyLbl.Position = UDim2.fromScale(0.37, 0)
+ApplyLbl.Size = UDim2.fromScale(0.7, 1)
+ApplyLbl.Position = UDim2.fromScale(0.28, 0)
 ApplyLbl.BackgroundTransparency = 1
 ApplyLbl.Text = "Apply Theme"
 ApplyLbl.Font = Enum.Font.GothamBold
-ApplyLbl.TextSize = 12
+ApplyLbl.TextSize = 11
 ApplyLbl.TextXAlignment = Enum.TextXAlignment.Left
 ApplyLbl.TextColor3 = Theme.Text
 ApplyLbl.ZIndex = 6
 ApplyLbl.Parent = ApplyThemeBtn
 attachButtonEffects(ApplyThemeBtn, Theme.Card, ApplyStroke)
+
+local ResetThemeBtn = Instance.new("TextButton")
+ResetThemeBtn.Size = UDim2.new(0.39, 0, 0, 32)
+ResetThemeBtn.Position = UDim2.new(0.61, 0, 1, -32)
+ResetThemeBtn.BackgroundColor3 = Theme.Card
+ResetThemeBtn.Text = "Default"
+ResetThemeBtn.Font = Enum.Font.GothamSemibold
+ResetThemeBtn.TextSize = 11
+ResetThemeBtn.TextColor3 = Theme.SubText
+ResetThemeBtn.AutoButtonColor = false
+ResetThemeBtn.ZIndex = 5
+ResetThemeBtn.Parent = ThemeRight
+Instance.new("UICorner", ResetThemeBtn).CornerRadius = UDim.new(0, 8)
+local rtStroke = Instance.new("UIStroke", ResetThemeBtn)
+rtStroke.Color = Theme.Accent
+rtStroke.Transparency = 0.72
+attachButtonEffects(ResetThemeBtn, Theme.Card, rtStroke)
 
 local draggingWheel = false
 local function handleWheelInput(pos)
@@ -1593,7 +2108,6 @@ local function handleWheelInput(pos)
 	local dy = pos.Y - center.Y
 	local angle = math.atan2(dy, dx)
 	local hue = (math.deg(angle) % 360) / 360
-
 	RingKnob.Position = UDim2.new(0.5, math.cos(angle) * RingMidRadius, 0.5, math.sin(angle) * RingMidRadius)
 	selectPendingColor(Color3.fromHSV(hue, 1, 1), 0)
 end
@@ -1617,7 +2131,7 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-local function applyTheme(color)
+local function applyTheme(color, saveToDisk)
 	Theme.Accent = color
 	tween(BottomGlow, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(BottomRim, SMOOTH_TWEEN, { BackgroundColor3 = color })
@@ -1626,20 +2140,512 @@ local function applyTheme(color)
 	tween(TopTabUnderline, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(SideCmd.Bar, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(SideTheme.Bar, SMOOTH_TWEEN, { BackgroundColor3 = color })
+	tween(SideScripts.Bar, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(SideSettings.Bar, SMOOTH_TWEEN, { BackgroundColor3 = color })
 	tween(ApplyStroke, SMOOTH_TWEEN, { Color = color })
 	tween(ToastStroke, SMOOTH_TWEEN, { Color = color })
 	Toast.TextColor3 = color
-	IYToggle.Set(IYToggle.Get(), true)
+
+	if saveToDisk then
+		local ok, err = Storage.SaveJSON(THEME_FILE, {
+			r = math.round(color.R * 255),
+			g = math.round(color.G * 255),
+			b = math.round(color.B * 255),
+		})
+		if not ok then
+			notify("Theme save error: " .. tostring(err))
+		end
+	end
 end
 
 ApplyThemeBtn.MouseButton1Click:Connect(function()
-	applyTheme(Theme.PendingAccent)
-	notify("Theme applied")
+	applyTheme(Theme.PendingAccent, true)
+	notify("Theme applied & saved")
 end)
 
+ResetThemeBtn.MouseButton1Click:Connect(function()
+	local def = Color3.fromRGB(255, 255, 255)
+	selectPendingColor(def, 1)
+	applyTheme(def, true)
+	notify("Theme reset to default")
+end)
+
+selectPendingColor(Theme.Accent, 0)
+
 --========================================================
--- TAB 3: SETTINGS
+-- TAB 3: LOADSTRING MANAGER (Persistent Script Library)
+--========================================================
+local ScriptsPane = Instance.new("Frame")
+ScriptsPane.Size = UDim2.new(0.49, -3, 1, 0)
+ScriptsPane.BackgroundColor3 = Theme.Panel
+ScriptsPane.BackgroundTransparency = 0.2
+ScriptsPane.BorderSizePixel = 0
+ScriptsPane.ZIndex = 3
+ScriptsPane.Parent = PageScripts
+Instance.new("UICorner", ScriptsPane).CornerRadius = UDim.new(0, 12)
+local spStroke = Instance.new("UIStroke", ScriptsPane)
+spStroke.Color = Theme.Accent
+spStroke.Transparency = 0.78
+
+local spHeader = Instance.new("Frame")
+spHeader.Size = UDim2.new(1, -14, 0, 26)
+spHeader.Position = UDim2.fromOffset(7, 6)
+spHeader.BackgroundTransparency = 1
+spHeader.ZIndex = 4
+spHeader.Parent = ScriptsPane
+
+local spIco = createVectorIcon(spHeader, "folder", 14, Theme.Text)
+spIco.Position = UDim2.new(0, 10, 0.5, 0)
+
+local spTitle = Instance.new("TextLabel")
+spTitle.Size = UDim2.new(1, -24, 1, 0)
+spTitle.Position = UDim2.fromOffset(24, 0)
+spTitle.BackgroundTransparency = 1
+spTitle.Text = "My Scripts"
+spTitle.Font = Enum.Font.GothamBold
+spTitle.TextSize = 11
+spTitle.TextXAlignment = Enum.TextXAlignment.Left
+spTitle.TextColor3 = Theme.Text
+spTitle.ZIndex = 4
+spTitle.Parent = spHeader
+
+-- Search Bar + New Button
+local SearchRow = Instance.new("Frame")
+SearchRow.Size = UDim2.new(1, -14, 0, 26)
+SearchRow.Position = UDim2.fromOffset(7, 34)
+SearchRow.BackgroundTransparency = 1
+SearchRow.ZIndex = 4
+SearchRow.Parent = ScriptsPane
+
+local SearchFrame = Instance.new("Frame")
+SearchFrame.Size = UDim2.new(1, -56, 1, 0)
+SearchFrame.BackgroundColor3 = Theme.Card
+SearchFrame.ZIndex = 4
+SearchFrame.Parent = SearchRow
+Instance.new("UICorner", SearchFrame).CornerRadius = UDim.new(0, 7)
+local SearchStroke = Instance.new("UIStroke", SearchFrame)
+SearchStroke.Color = Theme.Accent
+SearchStroke.Transparency = 0.75
+
+local sIco = createVectorIcon(SearchFrame, "search", 12, Theme.SubText)
+sIco.Position = UDim2.new(0, 11, 0.5, 0)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, -26, 1, 0)
+SearchBox.Position = UDim2.fromOffset(22, 0)
+SearchBox.BackgroundTransparency = 1
+SearchBox.PlaceholderText = "Search scripts..."
+SearchBox.PlaceholderColor3 = Theme.SubText
+SearchBox.Text = ""
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.TextSize = 10
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+SearchBox.TextColor3 = Theme.Text
+SearchBox.ZIndex = 5
+SearchBox.Parent = SearchFrame
+attachBoxEffects(SearchBox, SearchFrame, Theme.Card, SearchStroke)
+
+local NewScriptBtn = Instance.new("TextButton")
+NewScriptBtn.Size = UDim2.new(0, 50, 1, 0)
+NewScriptBtn.Position = UDim2.new(1, -50, 0, 0)
+NewScriptBtn.BackgroundColor3 = Theme.Card
+NewScriptBtn.Text = "+ New"
+NewScriptBtn.Font = Enum.Font.GothamBold
+NewScriptBtn.TextSize = 10
+NewScriptBtn.TextColor3 = Theme.Text
+NewScriptBtn.AutoButtonColor = false
+NewScriptBtn.ZIndex = 5
+NewScriptBtn.Parent = SearchRow
+Instance.new("UICorner", NewScriptBtn).CornerRadius = UDim.new(0, 7)
+local nsStroke = Instance.new("UIStroke", NewScriptBtn)
+nsStroke.Color = Theme.Accent
+nsStroke.Transparency = 0.65
+attachButtonEffects(NewScriptBtn, Theme.Card, nsStroke)
+
+local ScriptListScroll = Instance.new("ScrollingFrame")
+ScriptListScroll.Size = UDim2.new(1, -14, 1, -68)
+ScriptListScroll.Position = UDim2.fromOffset(7, 64)
+ScriptListScroll.BackgroundTransparency = 1
+ScriptListScroll.ScrollBarThickness = 2
+ScriptListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScriptListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScriptListScroll.ZIndex = 4
+ScriptListScroll.Parent = ScriptsPane
+Instance.new("UIListLayout", ScriptListScroll).Padding = UDim.new(0, 4)
+
+-- Right Pane: Script Editor
+local ScriptEditorPane = Instance.new("Frame")
+ScriptEditorPane.Size = UDim2.new(0.51, -3, 1, 0)
+ScriptEditorPane.Position = UDim2.new(0.49, 3, 0, 0)
+ScriptEditorPane.BackgroundColor3 = Theme.Panel
+ScriptEditorPane.BackgroundTransparency = 0.2
+ScriptEditorPane.BorderSizePixel = 0
+ScriptEditorPane.ZIndex = 3
+ScriptEditorPane.Parent = PageScripts
+Instance.new("UICorner", ScriptEditorPane).CornerRadius = UDim.new(0, 12)
+local sepStroke = Instance.new("UIStroke", ScriptEditorPane)
+sepStroke.Color = Theme.Accent
+sepStroke.Transparency = 0.78
+
+local seHeader = Instance.new("TextLabel")
+seHeader.Size = UDim2.new(1, -16, 0, 16)
+seHeader.Position = UDim2.fromOffset(8, 6)
+seHeader.BackgroundTransparency = 1
+seHeader.Text = "Untitled Script"
+seHeader.Font = Enum.Font.GothamBold
+seHeader.TextSize = 11
+seHeader.TextXAlignment = Enum.TextXAlignment.Left
+seHeader.TextColor3 = Theme.Text
+seHeader.ZIndex = 4
+seHeader.Parent = ScriptEditorPane
+
+local seMeta = Instance.new("TextLabel")
+seMeta.Size = UDim2.new(1, -16, 0, 12)
+seMeta.Position = UDim2.fromOffset(8, 22)
+seMeta.BackgroundTransparency = 1
+seMeta.Text = "Unsaved • Safe Sandbox Editor"
+seMeta.Font = Enum.Font.Gotham
+seMeta.TextSize = 9
+seMeta.TextXAlignment = Enum.TextXAlignment.Left
+seMeta.TextColor3 = Theme.SubText
+seMeta.ZIndex = 4
+seMeta.Parent = ScriptEditorPane
+
+local seBoxWrap = Instance.new("Frame")
+seBoxWrap.Size = UDim2.new(1, -14, 1, -78)
+seBoxWrap.Position = UDim2.fromOffset(7, 38)
+seBoxWrap.BackgroundColor3 = Color3.fromRGB(9, 9, 12)
+seBoxWrap.ZIndex = 4
+seBoxWrap.Parent = ScriptEditorPane
+Instance.new("UICorner", seBoxWrap).CornerRadius = UDim.new(0, 8)
+local seBoxStroke = Instance.new("UIStroke", seBoxWrap)
+seBoxStroke.Color = Theme.Accent
+seBoxStroke.Transparency = 0.8
+
+local seLineNums = Instance.new("TextLabel")
+seLineNums.Size = UDim2.new(0, 18, 1, -10)
+seLineNums.Position = UDim2.fromOffset(6, 6)
+seLineNums.BackgroundTransparency = 1
+seLineNums.Text = "1\n2"
+seLineNums.Font = Enum.Font.Code
+seLineNums.TextSize = 11
+seLineNums.TextYAlignment = Enum.TextYAlignment.Top
+seLineNums.TextColor3 = Color3.fromRGB(95, 95, 108)
+seLineNums.ZIndex = 5
+seLineNums.Parent = seBoxWrap
+
+local seInput = Instance.new("TextBox")
+seInput.Size = UDim2.new(1, -30, 1, -12)
+seInput.Position = UDim2.fromOffset(26, 6)
+seInput.BackgroundTransparency = 1
+seInput.PlaceholderText = "-- Write safe commands here..."
+seInput.PlaceholderColor3 = Theme.SubText
+seInput.Text = ""
+seInput.Font = Enum.Font.Code
+seInput.TextSize = 11
+seInput.MultiLine = true
+seInput.ClearTextOnFocus = false
+seInput.TextWrapped = true
+seInput.TextXAlignment = Enum.TextXAlignment.Left
+seInput.TextYAlignment = Enum.TextYAlignment.Top
+seInput.TextColor3 = Theme.Text
+seInput.ZIndex = 5
+seInput.Parent = seBoxWrap
+attachBoxEffects(seInput, seBoxWrap, Color3.fromRGB(9, 9, 12), seBoxStroke)
+
+seInput:GetPropertyChangedSignal("Text"):Connect(function()
+	local lines = 1
+	for _ in seInput.Text:gmatch("\n") do lines = lines + 1 end
+	local nums = {}
+	for i = 1, math.max(lines, 2) do table.insert(nums, tostring(i)) end
+	seLineNums.Text = table.concat(nums, "\n")
+end)
+
+local seBtnRow = Instance.new("Frame")
+seBtnRow.Size = UDim2.new(1, -14, 0, 30)
+seBtnRow.Position = UDim2.new(0, 7, 1, -35)
+seBtnRow.BackgroundTransparency = 1
+seBtnRow.ZIndex = 4
+seBtnRow.Parent = ScriptEditorPane
+
+local function makeEditorActionBtn(label, xScale, wScale, primary)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(wScale, -3, 1, 0)
+	b.Position = UDim2.fromScale(xScale, 0)
+	b.BackgroundColor3 = primary and Theme.Text or Theme.Card
+	b.Text = label
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 10
+	b.TextColor3 = primary and Theme.Panel or Theme.Text
+	b.AutoButtonColor = false
+	b.ZIndex = 5
+	b.Parent = seBtnRow
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+	local s = Instance.new("UIStroke", b)
+	s.Color = Theme.Accent
+	s.Transparency = primary and 0.2 or 0.7
+	attachButtonEffects(b, b.BackgroundColor3, s)
+	return b
+end
+
+local OpenScriptBtn = makeEditorActionBtn("Open", 0.00, 0.31, false)
+local SaveScriptBtn = makeEditorActionBtn("Save", 0.32, 0.31, false)
+local ExecScriptBtn = makeEditorActionBtn("Execute", 0.64, 0.36, true)
+
+-- Persistent Script Library State
+local SavedScripts = Storage.LoadJSON(SCRIPTS_FILE, {})
+local ActiveScriptId = nil
+
+local function formatNow()
+	return os.date("%Y-%m-%d %H:%M")
+end
+
+local function persistScripts()
+	local ok, err = Storage.SaveJSON(SCRIPTS_FILE, SavedScripts)
+	if not ok then
+		notify("Storage error: " .. tostring(err))
+	end
+	return ok
+end
+
+local function findScriptById(id)
+	for idx, s in ipairs(SavedScripts) do
+		if s.id == id then return s, idx end
+	end
+	return nil, nil
+end
+
+local function nameExists(name, excludeId)
+	local target = string.lower(name)
+	for _, s in ipairs(SavedScripts) do
+		if string.lower(s.name) == target and s.id ~= excludeId then
+			return true
+		end
+	end
+	return false
+end
+
+local function openScriptInEditor(scriptObj)
+	ActiveScriptId = scriptObj.id
+	scriptObj.lastOpenedAt = formatNow()
+	persistScripts()
+	seHeader.Text = scriptObj.name
+	seMeta.Text = "Modified: " .. tostring(scriptObj.updatedAt) .. " • Opened: " .. tostring(scriptObj.lastOpenedAt)
+	seInput.Text = scriptObj.content or ""
+end
+
+local function renderScriptList()
+	for _, child in ipairs(ScriptListScroll:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+
+	local query = string.lower(SearchBox.Text or "")
+	for _, scriptObj in ipairs(SavedScripts) do
+		if query == "" or string.find(string.lower(scriptObj.name), query, 1, true) then
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -2, 0, 38)
+			row.BackgroundColor3 = Theme.Card
+			row.BackgroundTransparency = 0.15
+			row.ZIndex = 5
+			row.Parent = ScriptListScroll
+			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+			local rStroke = Instance.new("UIStroke", row)
+			rStroke.Color = Theme.Accent
+			rStroke.Transparency = (scriptObj.id == ActiveScriptId) and 0.15 or 0.78
+
+			local fIco = createVectorIcon(row, "file", 14, Theme.Text)
+			fIco.Position = UDim2.new(0, 14, 0.5, 0)
+
+			local titleBtn = Instance.new("TextButton")
+			titleBtn.Size = UDim2.new(1, -104, 1, 0)
+			titleBtn.Position = UDim2.fromOffset(26, 0)
+			titleBtn.BackgroundTransparency = 1
+			titleBtn.Text = ""
+			titleBtn.ZIndex = 6
+			titleBtn.Parent = row
+
+			local nLbl = Instance.new("TextLabel")
+			nLbl.Size = UDim2.new(1, 0, 0, 16)
+			nLbl.Position = UDim2.fromOffset(0, 4)
+			nLbl.BackgroundTransparency = 1
+			nLbl.Text = scriptObj.name
+			nLbl.Font = Enum.Font.GothamSemibold
+			nLbl.TextSize = 10
+			nLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			nLbl.TextXAlignment = Enum.TextXAlignment.Left
+			nLbl.TextColor3 = Theme.Text
+			nLbl.ZIndex = 6
+			nLbl.Parent = titleBtn
+
+			local dLbl = Instance.new("TextLabel")
+			dLbl.Size = UDim2.new(1, 0, 0, 12)
+			dLbl.Position = UDim2.fromOffset(0, 20)
+			dLbl.BackgroundTransparency = 1
+			dLbl.Text = "Mod: " .. tostring(scriptObj.updatedAt or scriptObj.createdAt)
+			dLbl.Font = Enum.Font.Gotham
+			dLbl.TextSize = 8
+			dLbl.TextXAlignment = Enum.TextXAlignment.Left
+			dLbl.TextColor3 = Theme.SubText
+			dLbl.ZIndex = 6
+			dLbl.Parent = titleBtn
+
+			titleBtn.MouseButton1Click:Connect(function()
+				openScriptInEditor(scriptObj)
+				renderScriptList()
+			end)
+
+			local runBtn = Instance.new("TextButton")
+			runBtn.Size = UDim2.fromOffset(22, 22)
+			runBtn.Position = UDim2.new(1, -74, 0.5, -11)
+			runBtn.BackgroundTransparency = 1
+			runBtn.Text = ""
+			runBtn.ZIndex = 6
+			runBtn.Parent = row
+			createVectorIcon(runBtn, "play", 11, Theme.Text)
+			runBtn.MouseButton1Click:Connect(function()
+				validateAndRunSandbox(scriptObj.content or "", function(ok, msg)
+					notify(msg)
+				end)
+			end)
+
+			local renBtn = Instance.new("TextButton")
+			renBtn.Size = UDim2.fromOffset(22, 22)
+			renBtn.Position = UDim2.new(1, -50, 0.5, -11)
+			renBtn.BackgroundTransparency = 1
+			renBtn.Text = ""
+			renBtn.ZIndex = 6
+			renBtn.Parent = row
+			createVectorIcon(renBtn, "pencil", 11, Theme.Text)
+			renBtn.MouseButton1Click:Connect(function()
+				showModal({
+					title = "Rename Script",
+					hasInput = true,
+					defaultText = scriptObj.name,
+					placeholder = "New script name...",
+					confirmText = "Rename",
+					onConfirm = function(newName)
+						newName = newName:gsub("^%s+", ""):gsub("%s+$", "")
+						if newName == "" then notify("Name cannot be empty") return end
+						if nameExists(newName, scriptObj.id) then notify("Duplicate script name") return end
+						scriptObj.name = newName
+						scriptObj.updatedAt = formatNow()
+						persistScripts()
+						if ActiveScriptId == scriptObj.id then
+							seHeader.Text = newName
+							seMeta.Text = "Modified: " .. scriptObj.updatedAt
+						end
+						renderScriptList()
+						notify("Script renamed")
+					end,
+				})
+			end)
+
+			local delBtn = Instance.new("TextButton")
+			delBtn.Size = UDim2.fromOffset(22, 22)
+			delBtn.Position = UDim2.new(1, -26, 0.5, -11)
+			delBtn.BackgroundTransparency = 1
+			delBtn.Text = ""
+			delBtn.ZIndex = 6
+			delBtn.Parent = row
+			createVectorIcon(delBtn, "trash", 11, Theme.Error)
+			delBtn.MouseButton1Click:Connect(function()
+				showModal({
+					title = "Delete Script",
+					message = "Delete '" .. scriptObj.name .. "' permanently?",
+					confirmText = "Delete",
+					onConfirm = function()
+						local _, idx = findScriptById(scriptObj.id)
+						if idx then
+							table.remove(SavedScripts, idx)
+							persistScripts()
+							if ActiveScriptId == scriptObj.id then
+								ActiveScriptId = nil
+								seHeader.Text = "Untitled Script"
+								seMeta.Text = "Unsaved • Safe Sandbox Editor"
+								seInput.Text = ""
+							end
+							renderScriptList()
+							notify("Script deleted")
+						end
+					end,
+				})
+			end)
+		end
+	end
+end
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(renderScriptList)
+
+NewScriptBtn.MouseButton1Click:Connect(function()
+	ActiveScriptId = nil
+	seHeader.Text = "New Script"
+	seMeta.Text = "Unsaved • Safe Sandbox Editor"
+	seInput.Text = ""
+	renderScriptList()
+	notify("Ready for new script")
+end)
+
+OpenScriptBtn.MouseButton1Click:Connect(function()
+	if #SavedScripts == 0 then
+		notify("No saved scripts yet")
+		return
+	end
+	openScriptInEditor(SavedScripts[1])
+	renderScriptList()
+	notify("Opened: " .. SavedScripts[1].name)
+end)
+
+SaveScriptBtn.MouseButton1Click:Connect(function()
+	local existingObj = ActiveScriptId and findScriptById(ActiveScriptId) or nil
+	if existingObj then
+		existingObj.content = seInput.Text
+		existingObj.updatedAt = formatNow()
+		persistScripts()
+		seMeta.Text = "Modified: " .. existingObj.updatedAt
+		renderScriptList()
+		notify("Saved: " .. existingObj.name)
+	else
+		showModal({
+			title = "Save New Script",
+			hasInput = true,
+			placeholder = "Enter script name...",
+			confirmText = "Save",
+			onConfirm = function(name)
+				name = name:gsub("^%s+", ""):gsub("%s+$", "")
+				if name == "" then notify("Name cannot be empty") return end
+				if nameExists(name, nil) then notify("Script name already exists") return end
+				local now = formatNow()
+				local newObj = {
+					id = HttpService:GenerateGUID(false),
+					name = name,
+					content = seInput.Text,
+					createdAt = now,
+					updatedAt = now,
+					lastOpenedAt = now,
+				}
+				table.insert(SavedScripts, 1, newObj)
+				ActiveScriptId = newObj.id
+				persistScripts()
+				seHeader.Text = newObj.name
+				seMeta.Text = "Modified: " .. now
+				renderScriptList()
+				notify("Saved: " .. name)
+			end,
+		})
+	end
+end)
+
+ExecScriptBtn.MouseButton1Click:Connect(function()
+	validateAndRunSandbox(seInput.Text, function(ok, msg)
+		notify(msg)
+		appendConsole(ok, msg)
+	end)
+end)
+
+renderScriptList()
+
+--========================================================
+-- TAB 4: SETTINGS (Persistent + Sliders + Confirmation)
 --========================================================
 local SettingsCard = Instance.new("Frame")
 SettingsCard.Size = UDim2.new(1, 0, 1, -42)
@@ -1662,12 +2668,14 @@ SettingsList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 SettingsList.CanvasSize = UDim2.new(0, 0, 0, 0)
 SettingsList.ZIndex = 4
 SettingsList.Parent = SettingsCard
+Instance.new("UIListLayout", SettingsList).Padding = UDim.new(0, 4)
 
-local SLayout = Instance.new("UIListLayout", SettingsList)
-SLayout.Padding = UDim.new(0, 4)
+local function saveSettings()
+	Storage.SaveJSON(SETTINGS_FILE, Config)
+end
 
-local settingToggles = {}
-local function addSettingRow(iconKind, title, sub, defaultVal, callback)
+local settingControls = {}
+local function addSettingToggle(iconKind, title, sub, getVal, setVal)
 	local row = Instance.new("Frame")
 	row.Size = UDim2.new(1, 0, 0, 34)
 	row.BackgroundTransparency = 1
@@ -1701,27 +2709,131 @@ local function addSettingRow(iconKind, title, sub, defaultVal, callback)
 	sLbl.ZIndex = 5
 	sLbl.Parent = row
 
-	local tog = makeToggle(row, UDim2.new(1, -42, 0.5, -10), defaultVal, callback)
-	table.insert(settingToggles, { Tog = tog, Default = defaultVal, Callback = callback })
+	local tog = makeToggle(row, UDim2.new(1, -42, 0.5, -10), getVal(), function(v)
+		setVal(v)
+		saveSettings()
+	end)
+	table.insert(settingControls, { kind = "toggle", tog = tog, apply = setVal })
 end
 
-addSettingRow("effects", "UI Effects", "Enable animations", Config.UIEffects, function(v)
+local function addSettingSlider(iconKind, title, minVal, maxVal, getVal, formatFn, setVal)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 40)
+	row.BackgroundTransparency = 1
+	row.ZIndex = 4
+	row.Parent = SettingsList
+
+	local ico = createVectorIcon(row, iconKind, 15, Theme.Text)
+	ico.Position = UDim2.new(0, 14, 0.35, 0)
+
+	local tLbl = Instance.new("TextLabel")
+	tLbl.Size = UDim2.new(0.6, 0, 0, 15)
+	tLbl.Position = UDim2.fromOffset(32, 2)
+	tLbl.BackgroundTransparency = 1
+	tLbl.Text = title
+	tLbl.Font = Enum.Font.GothamSemibold
+	tLbl.TextSize = 11
+	tLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tLbl.TextColor3 = Theme.Text
+	tLbl.ZIndex = 5
+	tLbl.Parent = row
+
+	local valLbl = Instance.new("TextLabel")
+	valLbl.Size = UDim2.new(0.3, 0, 0, 15)
+	valLbl.Position = UDim2.new(0.68, 0, 0, 2)
+	valLbl.BackgroundTransparency = 1
+	valLbl.Text = formatFn(getVal())
+	valLbl.Font = Enum.Font.GothamMedium
+	valLbl.TextSize = 10
+	valLbl.TextXAlignment = Enum.TextXAlignment.Right
+	valLbl.TextColor3 = Theme.SubText
+	valLbl.ZIndex = 5
+	valLbl.Parent = row
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(1, -44, 0, 6)
+	bar.Position = UDim2.fromOffset(32, 24)
+	bar.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+	bar.ZIndex = 5
+	bar.Parent = row
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale((getVal() - minVal) / (maxVal - minVal), 1)
+	fill.BackgroundColor3 = Theme.Accent
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 6
+	fill.Parent = bar
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.fromOffset(12, 12)
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	knob.Position = UDim2.fromScale((getVal() - minVal) / (maxVal - minVal), 0.5)
+	knob.BackgroundColor3 = Color3.new(1, 1, 1)
+	knob.ZIndex = 7
+	knob.Parent = bar
+	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+	local function setSlider(v, silent)
+		v = math.clamp(v, minVal, maxVal)
+		local pct = (v - minVal) / (maxVal - minVal)
+		fill.Size = UDim2.fromScale(pct, 1)
+		knob.Position = UDim2.fromScale(pct, 0.5)
+		valLbl.Text = formatFn(v)
+		setVal(v)
+		if not silent then saveSettings() end
+	end
+
+	local sliding = false
+	bar.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			sliding = true
+			local pct = math.clamp((inp.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+			setSlider(minVal + pct * (maxVal - minVal), false)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(inp)
+		if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local pct = math.clamp((inp.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+			setSlider(minVal + pct * (maxVal - minVal), false)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			sliding = false
+		end
+	end)
+
+	table.insert(settingControls, { kind = "slider", set = setSlider })
+end
+
+addSettingToggle("effects", "UI Animations", "Enable smooth transitions", function() return Config.UIEffects end, function(v)
 	Config.UIEffects = v
 end)
-addSettingRow("blur", "Blur Effect", "Enable background blur", Config.BlurEffect, function(v)
+addSettingToggle("blur", "Background Blur", "Enable background blur", function() return Config.BlurEffect end, function(v)
 	Config.BlurEffect = v
 	BlurObj.Enabled = v and MainFrame.Visible
 	BlurObj.Size = v and 10 or 0
 end)
-addSettingRow("pin", "Topmost", "Keep on top", Config.Topmost, function(v)
-	Config.Topmost = v
-	ScreenGui.DisplayOrder = v and 999 or 1
+addSettingToggle("sound", "Sound Effects", "Enable UI click sounds", function() return Config.SoundEffects end, function(v)
+	Config.SoundEffects = v
 end)
-addSettingRow("copy", "Auto Execute", "Execute on focus lost", Config.AutoExecute, function(v)
-	Config.AutoExecute = v
-end)
-addSettingRow("bell", "Notifications", "Show notifications", Config.Notifications, function(v)
+addSettingToggle("bell", "Notifications", "Show toast alerts", function() return Config.Notifications end, function(v)
 	Config.Notifications = v
+end)
+addSettingSlider("opacity", "Interface Transparency", 0, 0.45, function() return Config.Transparency end, function(v)
+	return tostring(math.round(v * 100)) .. "%"
+end, function(v)
+	Config.Transparency = v
+	Body.BackgroundTransparency = v
+	CollapsedBar.BackgroundTransparency = v
+end)
+addSettingSlider("scale", "Interface Scale", 0.65, 1.15, function() return Config.ScaleMultiplier end, function(v)
+	return string.format("%.2fx", v)
+end, function(v)
+	Config.ScaleMultiplier = v
+	updateScale()
 end)
 
 local ResetBtn = Instance.new("TextButton")
@@ -1753,19 +2865,38 @@ ResetLbl.Parent = ResetBtn
 attachButtonEffects(ResetBtn, Theme.Card, ResetStroke)
 
 ResetBtn.MouseButton1Click:Connect(function()
-	for _, item in ipairs(settingToggles) do
-		item.Tog.Set(item.Default, true)
-		item.Callback(item.Default)
-	end
-	notify("Settings reset")
+	showModal({
+		title = "Reset Settings",
+		message = "Reset all interface settings back to their default values?",
+		confirmText = "Reset",
+		onConfirm = function()
+			Config.UIEffects = DefaultSettings.UIEffects
+			Config.BlurEffect = DefaultSettings.BlurEffect
+			Config.Transparency = DefaultSettings.Transparency
+			Config.SoundEffects = DefaultSettings.SoundEffects
+			Config.Notifications = DefaultSettings.Notifications
+			Config.ScaleMultiplier = DefaultSettings.ScaleMultiplier
+
+			settingControls[1].tog.Set(Config.UIEffects, true)
+			settingControls[2].tog.Set(Config.BlurEffect, true)
+			settingControls[3].tog.Set(Config.SoundEffects, true)
+			settingControls[4].tog.Set(Config.Notifications, true)
+			settingControls[5].set(Config.Transparency, true)
+			settingControls[6].set(Config.ScaleMultiplier, true)
+
+			BlurObj.Enabled = false
+			saveSettings()
+			notify("Settings reset to default")
+		end,
+	})
 end)
 
 --========================================================
--- TAB SWITCHING, MORPH ANIMATIONS & STARTUP POLISH
+-- TAB SWITCHING & WINDOW CONTROLS
 --========================================================
 local currentTab = "Cmd"
 local function setTab(tab)
-	local pages = { Cmd = PageCmd, Theme = PageTheme, Settings = PageSettings }
+	local pages = { Cmd = PageCmd, Theme = PageTheme, Scripts = PageScripts, Settings = PageSettings }
 	for key, pg in pairs(pages) do
 		local isTarget = (key == tab)
 		pg.Visible = isTarget
@@ -1777,9 +2908,10 @@ local function setTab(tab)
 	currentTab = tab
 
 	local map = {
-		{ key = "Cmd", side = SideCmd, lbl = TopLblCmd, x = 0.02, w = 0.32 },
-		{ key = "Theme", side = SideTheme, lbl = TopLblTheme, x = 0.37, w = 0.30 },
-		{ key = "Settings", side = SideSettings, lbl = TopLblSettings, x = 0.71, w = 0.27 },
+		{ key = "Cmd", side = SideCmd, lbl = TopLblCmd, x = 0.01, w = 0.25 },
+		{ key = "Theme", side = SideTheme, lbl = TopLblTheme, x = 0.27, w = 0.22 },
+		{ key = "Scripts", side = SideScripts, lbl = TopLblScripts, x = 0.50, w = 0.29 },
+		{ key = "Settings", side = SideSettings, lbl = TopLblSettings, x = 0.80, w = 0.19 },
 	}
 	for _, entry in ipairs(map) do
 		local active = (entry.key == tab)
@@ -1800,26 +2932,29 @@ SideCmd.Btn.MouseButton1Click:Connect(function() setTab("Cmd") end)
 TopTabCmd.MouseButton1Click:Connect(function() setTab("Cmd") end)
 SideTheme.Btn.MouseButton1Click:Connect(function() setTab("Theme") end)
 TopTabTheme.MouseButton1Click:Connect(function() setTab("Theme") end)
+SideScripts.Btn.MouseButton1Click:Connect(function() setTab("Scripts") end)
+TopTabScripts.MouseButton1Click:Connect(function() setTab("Scripts") end)
 SideSettings.Btn.MouseButton1Click:Connect(function() setTab("Settings") end)
 TopTabSettings.MouseButton1Click:Connect(function() setTab("Settings") end)
 
 hGearBtn.MouseButton1Click:Connect(function() setTab("Settings") end)
 hCrownBtn.MouseButton1Click:Connect(function()
 	setTab("Cmd")
-	notify("Type -cmds to list commands")
+	notify("Type -cmds for supported commands")
 end)
 
 local function collapse()
 	CollapsedBar.Position = MainFrame.Position
 	BlurObj.Enabled = false
 	if Config.UIEffects then
-		local t = tween(MainScale, MORPH_TWEEN, { Scale = 0.75 })
-		t.Completed:Wait()
+		local t = tween(MainScale, FAST_TWEEN, { Scale = 0.78 })
+		if t then t.Completed:Wait() end
 	end
 	MainFrame.Visible = false
 	CollapsedBar.Visible = true
-	CollapsedScale.Scale = math.clamp((Camera.ViewportSize.X - 24) / 540, 0.52, 1) * 0.92
-	tween(CollapsedScale, BOUNCE_TWEEN, { Scale = math.clamp((Camera.ViewportSize.X - 24) / 540, 0.52, 1) })
+	local cTarget = math.clamp(((Camera.ViewportSize.X - 24) / 600) * Config.ScaleMultiplier, 0.45, 1.1)
+	CollapsedScale.Scale = cTarget * 0.92
+	tween(CollapsedScale, BOUNCE_TWEEN, { Scale = cTarget })
 end
 
 local function expand()
@@ -1845,13 +2980,13 @@ end
 
 hMinBtn.MouseButton1Click:Connect(collapse)
 cMinBtn.MouseButton1Click:Connect(collapse)
-cExpandBtn.MouseButton1Click:Connect(expand)
+OpenPillBtn.MouseButton1Click:Connect(expand)
 cGearBtn.MouseButton1Click:Connect(function() expand() setTab("Settings") end)
 cCrownBtn.MouseButton1Click:Connect(function() expand() setTab("Cmd") end)
 hCloseBtn.MouseButton1Click:Connect(closeAll)
 cCloseBtn.MouseButton1Click:Connect(closeAll)
 
---// Subtle Bottom Rim Breathing Shimmer
+--// Subtle Bottom Rim Shimmer
 task.spawn(function()
 	while ScreenGui.Parent do
 		if Config.UIEffects then
@@ -1866,7 +3001,9 @@ task.spawn(function()
 	end
 end)
 
---// Polished Startup Reveal
+--// Startup Reveal & Initial Safe Console Message
+applyTheme(Theme.Accent, false)
 setTab("Cmd")
 tween(MainScale, BOUNCE_TWEEN, { Scale = TargetScale })
+appendConsole(true, "Safe Sandbox ready. Type -cmds for supported commands.")
 notify("Delta Executor UI Loaded")
