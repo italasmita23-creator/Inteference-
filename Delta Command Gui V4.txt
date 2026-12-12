@@ -2714,8 +2714,7 @@ end
 
 local function validateAndRunSandbox(raw, logFn)
 	local ranAny = false
-	for line in raw:gmatch("[^
-]+") do
+	for line in raw:gmatch("[^\r\n]+") do
 		local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
 		if trimmed ~= "" and trimmed:sub(1, 2) ~= "--" then
 			ranAny = true
@@ -2737,12 +2736,12 @@ local function validateAndRunSandbox(raw, logFn)
 				end
 
 				if trimmed ~= "" then
-					-- Split by backslash (\) while preserving escaped (\)
+					-- Split by backslash (\) while preserving escaped (\\)
 					local placeholder = "__ESC_BS__"
-					local safeLine = trimmed:gsub("\\", placeholder)
+					local safeLine = trimmed:gsub("\\\\", placeholder)
 					local subCmds = {}
-					for part in safeLine:gmatch("[^\]+") do
-						table.insert(subCmds, (part:gsub(placeholder, "\")))
+					for part in safeLine:gmatch("[^\\]+") do
+						table.insert(subCmds, (part:gsub(placeholder, "\\")))
 					end
 					if #subCmds <= 1 then
 						dispatchSubCommand(subCmds[1] or trimmed, logFn)
