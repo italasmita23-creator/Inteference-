@@ -2784,7 +2784,7 @@ local function validateAndRunSandbox(raw, logFn)
 end
 
 local appendConsole, applyTheme
-do --// Command Panel Scope
+(function() --// Command Panel Scope
 --========================================================
 -- TAB 1: COMMAND PANEL (Exact Reference + Available Commands Dropdown)
 --========================================================
@@ -3481,8 +3481,8 @@ ExecBtn.MouseButton1Click:Connect(function()
 	validateAndRunSandbox(CmdInput.Text, appendConsole)
 end)
 
-end --// Command Panel Scope
-do --// Color Theme Scope
+end)() --// Command Panel Scope
+(function() --// Color Theme Scope
 --========================================================
 -- TAB 2: COLOR THEME (Persistent)
 --========================================================
@@ -3810,8 +3810,8 @@ end)
 
 selectPendingColor(Theme.Accent, 0)
 
-end --// Color Theme Scope
-do --// Loadstring Manager Scope
+end)() --// Color Theme Scope
+(function() --// Loadstring Manager Scope
 --========================================================
 -- TAB 3: LOADSTRING MANAGER (Persistent Script Library)
 --========================================================
@@ -4342,8 +4342,8 @@ end)
 
 renderScriptList()
 
-end --// Loadstring Manager Scope
-do --// Settings Scope
+end)() --// Loadstring Manager Scope
+(function() --// Settings Scope
 --========================================================
 -- TAB 4: SETTINGS (Persistent + Sliders + Confirmation)
 --========================================================
@@ -4591,7 +4591,7 @@ ResetBtn.MouseButton1Click:Connect(function()
 	})
 end)
 
-end --// Settings Scope
+end)() --// Settings Scope
 --========================================================
 -- TAB SWITCHING & WINDOW CONTROLS
 --========================================================
